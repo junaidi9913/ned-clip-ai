@@ -194,6 +194,21 @@ class JobStore:
             )
         return self.get(job_id)
 
+    def prune_expired(self, retention_seconds=86400):
+        """Delete terminal records older than retention and return their media paths."""
+        cutoff = time.time() - max(3600, int(retention_seconds))
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            rows = db.execute(
+                """SELECT id, input_path, output_path FROM jobs
+                WHERE state IN ('succeeded', 'failed', 'cancelled')
+                AND finished_at IS NOT NULL AND finished_at < ?""", (cutoff,)
+            ).fetchall()
+            for row in rows:
+                db.execute("DELETE FROM jobs WHERE id=?", (row["id"],))
+            db.commit()
+        return [dict(row) for row in rows]
+
     def cancel_requested(self, job_id):
         job = self.get(job_id)
         return bool(job and job["cancel_requested"])
