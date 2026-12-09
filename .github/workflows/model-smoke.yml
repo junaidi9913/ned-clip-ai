@@ -1,0 +1,33 @@
+name: NED AI Model Inference Smoke Test
+on:
+  push:
+    branches: [beta/android-testing]
+    paths:
+      - "tests/model-smoke.html"
+      - "tests/run-model-smoke.cjs"
+      - ".github/workflows/model-smoke.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ned-ai-model-smoke
+  cancel-in-progress: false
+jobs:
+  model-inference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Chromium smoke-test runner
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Run actual Whisper and CLIP inference in Chromium
+        run: |
+          python3 -m http.server 8765 --directory . >/tmp/ned-model-smoke-server.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill $SERVER_PID' EXIT
+          node tests/run-model-smoke.cjs
