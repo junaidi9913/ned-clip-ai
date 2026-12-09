@@ -42,7 +42,6 @@ def _transcribe_audio(audio_path: str, model_name: str):
 WEB_INDEX = ROOT / "web" / "index.html"
 LOCAL_EDITOR = ROOT / "web" / "local-editor.html"
 MAX_SOURCE_SECONDS = 600
-TRANSCRIPTION_TIMEOUT_SECONDS = int(os.getenv("TRANSCRIPTION_TIMEOUT_SECONDS", "300"))
 _TRANSCRIPTION_SEMAPHORE = asyncio.Semaphore(1)
 MAX_UPLOAD_BYTES = 500 * 1024 * 1024
 MAX_CLIP_SECONDS = 180
@@ -278,14 +277,11 @@ async def analyze_video(video: UploadFile = File(...), rights_confirmed: bool = 
         )
         if extract.returncode != 0 or not audio_path.exists():
             raise HTTPException(422, "Audio video tidak dapat dibaca.")
+        # Serialize CPU-heavy Whisper jobs; cancelling a thread await does not stop native inference.
         async with _TRANSCRIPTION_SEMAPHORE:
-            try:
-                segments, language = await asyncio.wait_for(
-                    run_in_threadpool(_transcribe_audio, str(audio_path), os.getenv("WHISPER_MODEL", "tiny")),
-                    timeout=TRANSCRIPTION_TIMEOUT_SECONDS,
-                )
-            except asyncio.TimeoutError:
-                raise HTTPException(504, "Transkripsi melewati batas waktu. Coba video yang lebih pendek.") from None
+            segments, language = await run_in_threadpool(
+                _transcribe_audio, str(audio_path), os.getenv("WHISPER_MODEL", "tiny")
+            )
         if not segments:
             raise HTTPException(422, "Ucapan tidak terdeteksi. Pastikan video memiliki audio yang jelas.")
         return {
