@@ -30,11 +30,17 @@ uvicorn app:app --host 0.0.0.0 --port 10000
 Open `http://localhost:10000`. The UI and API are served from the same FastAPI app.
 
 ## Deploy
-The repository includes a Dockerfile and Render blueprint. Deploy the web service from this repository; then open the Render service URL on Android Chrome. GitHub Pages serves static files only and does not run the FastAPI endpoint, so the link-inspection form requires the FastAPI service origin.
+The current FastAPI container is for local testing and conventional hosting only; it is not deployed. The intended no-subscription deployment path is a static frontend on Cloudflare Pages plus lightweight API endpoints on Cloudflare Workers, subject to the free-plan quotas. Workers are not a video-rendering server. Google Drive is planned as optional output storage through the user's explicit Google OAuth consent; Drive itself does not run the application or keep a backend alive.
 
 ## Safety and privacy
 Only process videos that you own or have explicit permission to process. This project does not implement a YouTube download bypass. Keep credentials and API keys on the server, never in browser JavaScript or committed files. Free hosting can have sleep, compute, memory, and storage limits.
 
+
+## No-cost deployment direction
+- Static UI: Cloudflare Pages free static hosting.
+- Lightweight API: Cloudflare Workers free tier; current documented limits include 100,000 requests/day and 10 ms CPU per request. These limits make it unsuitable for FFmpeg or long-running AI jobs.
+- Output storage: Google Drive API after the user completes Google's OAuth consent. Never ask for a Google password or OTP in chat.
+- This is a quota-limited free architecture, not unlimited compute or a guarantee of 24/7 video processing.
 
 ## Connecting the Android web page to the API
 - If opening the app from the Render FastAPI service, leave the optional API address blank.
