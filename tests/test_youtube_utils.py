@@ -1,4 +1,9 @@
+import json
+import shutil
+import subprocess
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
@@ -140,6 +145,36 @@ class ClipValidationTests(unittest.TestCase):
             rights_confirmed="true",
         )
         self.assertEqual(response.status_code, 415)
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is not installed")
+    def test_renders_real_vertical_mp4_with_subtitles(self):
+        with tempfile.TemporaryDirectory(prefix="ned-clip-test-") as directory:
+            source = Path(directory) / "source.mp4"
+            command = [
+                "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                "-f", "lavfi", "-i", "color=c=blue:s=320x240:r=24:d=3",
+                "-f", "lavfi", "-i", "sine=frequency=440:duration=3",
+                "-shortest", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                "-c:a", "aac", str(source),
+            ]
+            subprocess.run(command, check=True, capture_output=True, timeout=30)
+            with source.open("rb") as video_file:
+                response = self.client.post(
+                    "/api/create-clip",
+                    files={"video": ("source.mp4", video_file, "video/mp4")},
+                    data={
+                        "start_seconds": "0",
+                        "end_seconds": "2.5",
+                        "rights_confirmed": "true",
+                        "subtitles_json": json.dumps([
+                            {"start": 0.2, "end": 2.0, "text": "Tes subtitle NED Clip AI"}
+                        ]),
+                    },
+                )
+            self.assertEqual(response.status_code, 200, response.text[:500])
+            self.assertEqual(response.headers.get("content-type"), "video/mp4")
+            self.assertGreater(len(response.content), 1000)
+            self.assertIn(b"ftyp", response.content[:32])
 
 
 if __name__ == "__main__":
