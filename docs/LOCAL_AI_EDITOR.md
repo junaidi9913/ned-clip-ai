@@ -29,3 +29,10 @@ Serve the `web` folder from a static HTTPS host. Open `local-editor.html` in a m
 4. Confirm word timestamps, automatic selected range, subtitle overlay, and MP4 download.
 5. Test a silent clip, unsupported codec, large file, and low-memory failure path.
 6. Verify that no request is sent to the NED FastAPI endpoints from this page.
+
+
+## FFmpeg worker loading
+
+- The FFmpeg 0.12.10 wrapper's module worker is served from `web/vendor/ffmpeg-worker.js` on the same origin as the editor. This avoids trying to construct a browser Worker directly from a cross-origin CDN URL.
+- The local worker imports its small protocol constants and error modules from the same directory. The FFmpeg core JavaScript and WebAssembly binary remain pinned to `@ffmpeg/core@0.12.6` and are fetched from unpkg as Blob URLs.
+- CI serves the repository root so the browser smoke test can load the same-origin worker from `web/vendor/`.

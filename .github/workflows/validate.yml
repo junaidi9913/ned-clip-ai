@@ -56,7 +56,7 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Test FFmpeg WebAssembly MP4 export in Chromium
         run: |
-          python -m http.server 8765 --directory tests >/tmp/ned-browser-smoke-server.log 2>&1 &
+          python -m http.server 8765 --directory . >/tmp/ned-browser-smoke-server.log 2>&1 &
           SERVER_PID=$!
           trap 'kill $SERVER_PID' EXIT
           node tests/run-wasm-smoke.cjs
