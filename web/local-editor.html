@@ -28,21 +28,51 @@ const say=(s,p)=>{$('status').textContent=s;if(p!==undefined)$('bar').style.widt
 $('video').addEventListener('change',()=>{videoFile=$('video').files[0]||null;if(videoUrl)URL.revokeObjectURL(videoUrl);if(videoFile){videoUrl=URL.createObjectURL(videoFile);$('sourcePreview').src=videoUrl;$('sourcePreview').classList.remove('hidden');say('Video siap: '+videoFile.name+' ('+(videoFile.size/1048576).toFixed(1)+' MB).',0)}});
 function rankSegments(words,duration){
  const candidates=[];
- for(let start=0;start<duration;start+=10){
-  const group=words.filter(w=>w.timestamp>=start&&w.timestamp<Math.min(duration,start+35));
-  if(group.length<8)continue;
+ for(let start=0;start<duration;start+=8){
+  const group=words.filter(w=>w.timestamp>=start&&w.timestamp<Math.min(duration,start+32));
+  if(group.length<6)continue;
   const text=group.map(w=>w.text).join(' ').trim(),lower=text.toLowerCase();
-  const unique=new Set(lower.split(/\s+/)).size;
-  let score=Math.min(30,group.length*.7)+Math.min(18,unique*.7);
-  if(/wow|wah|anjir|serius|ternyata|tiba-tiba|akhirnya|rahasia|kenapa|bagaimana|gila|lucu|haha|hahaha|mengejutkan|penting|jangan|mustahil|percaya/.test(lower))score+=24;
-  if(/[!?]/.test(text))score+=8;
+  const unique=new Set(lower.split(/\\s+/)).size;
+  const density=group.length/Math.max(1,(group[group.length-1].end-group[0].timestamp));
+  let score=Math.min(28,group.length*.58)+Math.min(16,unique*.55)+Math.min(10,density*3);
+  if(/wow|wah|anjir|serius|ternyata|tiba-tiba|akhirnya|rahasia|kenapa|bagaimana|gila|lucu|haha|hahaha|mengejutkan|penting|jangan|mustahil|percaya|ternyata|lihat|bayangkan|faktanya/.test(lower))score+=20;
+  if(/[!?]/.test(text))score+=7;
+  if(/(tidak|bukan|jangan|belum|ternyata|justru|malah)/.test(lower))score+=4;
   const first=group[0].timestamp,last=group[group.length-1].end;
-  score+=Math.max(0,12-Math.abs((last-first)-25)*.5);
-  candidates.push({start:Math.max(0,first-1.2),end:Math.min(duration,last+1.8),score,text});
+  score+=Math.max(0,10-Math.abs((last-first)-22)*.45);
+  candidates.push({start:Math.max(0,first-1.2),end:Math.min(duration,last+1.8),score,text,wordCount:group.length});
  }
  candidates.sort((a,b)=>b.score-a.score);
- if(candidates.length)return candidates[0];
- return {start:0,end:Math.min(30,duration),score:0,text:words.map(w=>w.text).join(' ').slice(0,220)||'Bagian awal video'};
+ if(candidates.length)return { ...candidates[0], candidates };
+ const fallback={start:0,end:Math.min(30,duration),score:0,text:words.map(w=>w.text).join(' ').slice(0,220)||'Bagian awal video',wordCount:words.length};
+ return {...fallback,candidates:[fallback]};
+}
+function chooseWithVisual(transcriptPick,visual,words,duration){
+ const candidates=transcriptPick.candidates||[transcriptPick];
+ const frames=visual.frames||[];
+ const frameScores=frames.map(f=>Number(f.score)||0);
+ const minFrame=Math.min(...frameScores),maxFrame=Math.max(...frameScores);
+ const minText=Math.min(...candidates.map(c=>c.score)),maxText=Math.max(...candidates.map(c=>c.score));
+ const scored=candidates.map(candidate=>{
+  const inside=frames.filter(f=>f.time>=candidate.start&&f.time<=candidate.end);
+  const evidence=inside.length?inside.map(f=>({
+   ...f,
+   normalized:(Number(f.score)-minFrame)/(maxFrame-minFrame||1),
+   semantic:/laugh|funny|surprised|shocked|exciting action|sports highlight|animal doing|emotional moment|close-up/.test(String(f.label).toLowerCase())?0.12:0
+  })).sort((a,b)=>(b.normalized+b.semantic)-(a.normalized+a.semantic)).slice(0,3):[];
+  const visualScore=evidence.length?evidence.reduce((s,f)=>s+Math.min(1,f.normalized+f.semantic),0)/evidence.length:0;
+  const transcriptScore=(candidate.score-minText)/(maxText-minText||1);
+  const combined=transcriptScore*.58+visualScore*.42;
+  return {...candidate,transcriptScore,visualScore,combined,evidence};
+ }).sort((a,b)=>b.combined-a.combined);
+ const winner=scored[0];
+ const anchor=winner.evidence?.[0];
+ let start=winner.start,end=winner.end;
+ if(anchor){
+  const local=words.filter(w=>w.timestamp>=Math.max(0,anchor.time-13)&&w.timestamp<=Math.min(duration,anchor.time+13));
+  if(local.length>=5){start=Math.max(0,local[0].timestamp-1.2);end=Math.min(duration,local[local.length-1].end+1.8);}
+ }
+ return {...winner,start,end,visualLabel:anchor?.label||visual.label,visualConfidence:anchor?.score??visual.confidence};
 }
 function groupWords(words,start,end){const selected=words.filter(w=>w.timestamp>=start&&w.timestamp<=end);const groups=[];for(let i=0;i<selected.length;i+=4){const g=selected.slice(i,i+4);if(g.length)groups.push({start:Math.max(start,g[0].timestamp),end:Math.min(end,g[g.length-1].end+.28),text:g.map(w=>w.text.trim()).join(' ').trim()})}return groups.filter(g=>g.text&&g.end>g.start)}
 function drawCaption(text,style){
@@ -97,10 +127,7 @@ $('run').addEventListener('click',async()=>{
    say('Menyiapkan AI visual lokal. Model CLIP mungkin perlu diunduh pertama kali...',48);
    const {analyzeVisual}=await import('./visual-director.js');
    visual=await analyzeVisual(videoFile,(message,progress)=>say(message,48+Math.round(progress*.09)));
-   const visualStart=Math.max(0,visual.start),visualEnd=Math.min(duration,visual.end);
-   const visualWords=words.filter(w=>w.timestamp>=visualStart&&w.timestamp<=visualEnd);
-   if(visualWords.length>=5){pick={...pick,start:Math.max(visualStart,visualWords[0].timestamp-1),end:Math.min(visualEnd,visualWords[visualWords.length-1].end+1),visualLabel:visual.label,visualConfidence:visual.confidence};}
-   else{pick={...pick,visualLabel:visual.label,visualConfidence:visual.confidence};}
+   pick=chooseWithVisual(pick,visual,words,duration);
   }
   const start=Math.max(0,pick.start),end=Math.min(duration,pick.end),clipDuration=end-start;
   const captions=groupWords(words,start,end).slice(0,35);
@@ -122,7 +149,7 @@ $('run').addEventListener('click',async()=>{
   const data=await ff.readFile('output.mp4');if(!data||data.length<1000)throw Error('File hasil tidak valid.');
   resultUrl=URL.createObjectURL(new Blob([data.buffer],{type:'video/mp4'}));$('resultPreview').src=resultUrl;$('download').href=resultUrl;$('resultCard').classList.remove('hidden');
   $('styleTag').textContent=$('style').selectedOptions[0].textContent;
-  $('decision').textContent='AI memilih '+start.toFixed(1)+'s–'+end.toFixed(1)+'s. '+captions.length+' kartu subtitle dibuat. '+(visual?'Analisis visual CLIP: '+pick.visualLabel+' (skor model '+Number(pick.visualConfidence||0).toFixed(3)+'). Sampel frame dianalisis, lalu dipadukan dengan transkrip.':'Pemilihan berbasis transkrip saja.');
+  $('decision').textContent='AI memilih '+start.toFixed(1)+'s–'+end.toFixed(1)+'s. '+captions.length+' kartu subtitle dibuat. '+(visual?'Skor gabungan: '+Math.round((pick.combined||0)*100)+'/100 · kecocokan visual '+Math.round((pick.visualScore||0)*100)+'/100 · transkrip '+Math.round((pick.transcriptScore||0)*100)+'/100. Adegan: '+pick.visualLabel+'.':'Pemilihan berbasis transkrip saja.');
   say('Selesai! MP4 dibuat di perangkat. Tekan UNDUH MP4 KE HP.',100);
  }catch(e){console.error(e);say('Proses belum berhasil: '+(e.message||String(e))+'\nGunakan Chrome terbaru, video MP4 pendek, dan koneksi internet saat unduhan model/library.');}
  finally{if(ff){try{await ff.terminate()}catch{}}$('run').disabled=false}
