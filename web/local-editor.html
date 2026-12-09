@@ -148,7 +148,7 @@ $('run').addEventListener('click',async()=>{
   }).filter(w=>w.text&&Number.isFinite(w.timestamp));
   if(!words.length){
    const fullText=String(transcript.text||raw.map(chunk=>chunk.text||'').join(' ')||'').trim();
-   const parts=fullText.match(/\\S+/g)||[];
+   const parts=fullText.match(/\S+/g)||[];
    const weights=parts.map(part=>Math.max(1,part.length)),total=weights.reduce((x,y)=>x+y,0)||1;
    let cursor=0;
    words=parts.map((part,index)=>{
