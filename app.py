@@ -111,6 +111,17 @@ JOB_ROOT = Path(os.getenv("NED_JOB_ROOT", str(ROOT / "data" / "jobs")))
 JOB_ROOT.mkdir(parents=True, exist_ok=True)
 JOB_STORE = JobStore(os.getenv("NED_JOB_DB", str(ROOT / "data" / "ned-jobs.sqlite3")))
 _ACTIVE_JOB_PROCESSES = {}
+JOB_RETENTION_SECONDS = max(3600, int(os.getenv("NED_JOB_RETENTION_SECONDS", "86400")))
+
+
+def _cleanup_expired_jobs():
+    for item in JOB_STORE.prune_expired(JOB_RETENTION_SECONDS):
+        job_dir = Path(item["input_path"]).resolve().parent
+        try:
+            job_dir.relative_to(JOB_ROOT.resolve())
+        except ValueError:
+            continue
+        shutil.rmtree(job_dir, ignore_errors=True)
 
 
 def _public_job(job):
@@ -199,7 +210,11 @@ async def _execute_render_job(job):
 
 
 async def _job_worker():
+    last_cleanup = 0.0
     while True:
+        if asyncio.get_running_loop().time() - last_cleanup >= 3600:
+            _cleanup_expired_jobs()
+            last_cleanup = asyncio.get_running_loop().time()
         job = JOB_STORE.claim_next()
         if job is None:
             await asyncio.sleep(0.5)
@@ -210,6 +225,7 @@ async def _job_worker():
 @app.on_event("startup")
 async def _start_job_worker():
     JOB_STORE.recover_interrupted()
+    _cleanup_expired_jobs()
     app.state.job_worker_task = asyncio.create_task(_job_worker())
 
 
