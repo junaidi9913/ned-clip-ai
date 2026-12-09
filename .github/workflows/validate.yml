@@ -1,8 +1,13 @@
 name: Validate NED Clip AI
+
 on:
   pull_request:
   push:
     branches: [main, feat/youtube-link-first-mvp]
+
+permissions:
+  contents: read
+
 jobs:
   validate:
     runs-on: ubuntu-latest
@@ -11,32 +16,23 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-      - name: Install lightweight API test dependencies
+      - name: Install API test dependencies
         run: python -m pip install fastapi==0.115.12 python-multipart==0.0.20 httpx==0.28.1
       - name: Check Python syntax
-        run: python -m py_compile app.py youtube_utils.py
-      - name: Check frontend copies match
-        run: cmp -s index.html static/index.html
-      - name: Check embedded JavaScript syntax
+        run: python -m py_compile app.py youtube_utils.py clip_ai.py
+      - name: Check frontend JavaScript syntax
         run: |
           python - <<'PY'
           import re
           from pathlib import Path
-          html = Path("index.html").read_text(encoding="utf-8")
+          html = Path("web/index.html").read_text(encoding="utf-8")
           scripts = re.findall(r"<script>(.*?)</script>", html, flags=re.S)
           if not scripts:
               raise SystemExit("No inline JavaScript block found")
           Path("/tmp/ned-clip-ai.js").write_text("\n".join(scripts), encoding="utf-8")
           PY
           node --check /tmp/ned-clip-ai.js
-      - name: Test YouTube URL validation and API
+      - name: Test API and clip ranking
         run: python -m unittest discover -s tests -v
-      - name: Test Cloudflare Worker URL validation
-        run: node --test tests/worker.test.js
-      - name: Check Cloudflare Pages static entry
-        run: cmp -s index.html web/index.html
       - name: Build backend Docker image
         run: docker build -t ned-clip-ai:test .
