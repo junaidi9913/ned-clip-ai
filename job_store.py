@@ -1,0 +1,173 @@
+"""SQLite-backed persistent job records and queue primitives for NED Clip AI.
+
+SQLite transactions make claiming and state changes safe across API processes that
+share the same database file. The media worker is intentionally implemented in app.py.
+"""
+import json
+import os
+import sqlite3
+import time
+import uuid
+from pathlib import Path
+
+DEFAULT_DB = Path(os.getenv("NED_JOB_DB", "data/ned-jobs.sqlite3"))
+
+
+class JobStore:
+    def __init__(self, db_path=None):
+        self.db_path = Path(db_path or DEFAULT_DB)
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._initialize()
+
+    def _connect(self):
+        connection = sqlite3.connect(str(self.db_path), timeout=15, isolation_level=None)
+        connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA busy_timeout=15000")
+        connection.execute("PRAGMA journal_mode=WAL")
+        connection.execute("PRAGMA synchronous=FULL")
+        return connection
+
+    def _initialize(self):
+        with self._connect() as db:
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS jobs (
+                    id TEXT PRIMARY KEY,
+                    kind TEXT NOT NULL,
+                    state TEXT NOT NULL,
+                    progress INTEGER NOT NULL DEFAULT 0,
+                    input_path TEXT NOT NULL,
+                    output_path TEXT NOT NULL,
+                    params_json TEXT NOT NULL,
+                    error_code TEXT,
+                    cancel_requested INTEGER NOT NULL DEFAULT 0,
+                    created_at REAL NOT NULL,
+                    updated_at REAL NOT NULL,
+                    started_at REAL,
+                    finished_at REAL
+                )
+            """)
+            db.execute("CREATE INDEX IF NOT EXISTS jobs_queue_idx ON jobs(state, created_at)")
+
+    def enqueue(self, kind, input_path, output_path, params):
+        job_id = uuid.uuid4().hex
+        now = time.time()
+        with self._connect() as db:
+            db.execute(
+                """INSERT INTO jobs
+                (id, kind, state, progress, input_path, output_path, params_json,
+                 created_at, updated_at)
+                VALUES (?, ?, 'queued', 0, ?, ?, ?, ?, ?)""",
+                (job_id, kind, str(input_path), str(output_path),
+                 json.dumps(params, separators=(",", ":")), now, now),
+            )
+        return self.get(job_id)
+
+    def claim_next(self):
+        """Atomically claim the oldest queued job; safe for competing workers."""
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT id FROM jobs WHERE state='queued' ORDER BY created_at, id LIMIT 1"
+            ).fetchone()
+            if row is None:
+                db.commit()
+                return None
+            now = time.time()
+            changed = db.execute(
+                """UPDATE jobs SET state='running', progress=1, started_at=?, updated_at=?
+                WHERE id=? AND state='queued'""", (now, now, row["id"])
+            ).rowcount
+            db.commit()
+            return self.get(row["id"]) if changed else None
+
+    def get(self, job_id):
+        with self._connect() as db:
+            row = db.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
+        if row is None:
+            return None
+        result = dict(row)
+        result["params"] = json.loads(result.pop("params_json"))
+        result["cancel_requested"] = bool(result["cancel_requested"])
+        return result
+
+    def list_queued(self):
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT id FROM jobs WHERE state='queued' ORDER BY created_at, id"
+            ).fetchall()
+        return [self.get(row["id"]) for row in rows]
+
+    def update_progress(self, job_id, progress):
+        now = time.time()
+        with self._connect() as db:
+            db.execute(
+                """UPDATE jobs SET progress=?, updated_at=?
+                WHERE id=? AND state='running' AND cancel_requested=0""",
+                (max(1, min(99, int(progress))), now, job_id),
+            )
+        return self.get(job_id)
+
+    def request_cancel(self, job_id):
+        now = time.time()
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT state FROM jobs WHERE id=?", (job_id,)).fetchone()
+            if row is None:
+                db.commit()
+                return None
+            if row["state"] == "queued":
+                db.execute(
+                    """UPDATE jobs SET state='cancelled', cancel_requested=1,
+                    updated_at=?, finished_at=? WHERE id=?""", (now, now, job_id)
+                )
+            elif row["state"] == "running":
+                db.execute(
+                    "UPDATE jobs SET cancel_requested=1, updated_at=? WHERE id=?",
+                    (now, job_id),
+                )
+            db.commit()
+        return self.get(job_id)
+
+    def finish(self, job_id, state, error_code=None):
+        if state not in {"succeeded", "failed", "cancelled"}:
+            raise ValueError("Invalid terminal job state")
+        now = time.time()
+        with self._connect() as db:
+            db.execute(
+                """UPDATE jobs SET state=?, progress=?, error_code=?, updated_at=?,
+                finished_at=? WHERE id=? AND state='running'""",
+                (state, 100 if state == "succeeded" else 0, error_code, now, now, job_id),
+            )
+        return self.get(job_id)
+
+    def recover_interrupted(self):
+        """Requeue jobs interrupted by process death when their input still exists."""
+        recovered = 0
+        failed = 0
+        now = time.time()
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            rows = db.execute(
+                "SELECT id, input_path FROM jobs WHERE state='running'"
+            ).fetchall()
+            for row in rows:
+                if Path(row["input_path"]).is_file():
+                    db.execute(
+                        """UPDATE jobs SET state='queued', progress=0, started_at=NULL,
+                        updated_at=?, cancel_requested=0 WHERE id=?""",
+                        (now, row["id"]),
+                    )
+                    recovered += 1
+                else:
+                    db.execute(
+                        """UPDATE jobs SET state='failed', error_code='INPUT_MISSING',
+                        updated_at=?, finished_at=? WHERE id=?""",
+                        (now, now, row["id"]),
+                    )
+                    failed += 1
+            db.commit()
+        return {"requeued": recovered, "failed": failed}
+
+    def cancel_requested(self, job_id):
+        job = self.get(job_id)
+        return bool(job and job["cancel_requested"])
