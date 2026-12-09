@@ -17,18 +17,6 @@ A mobile-first web app for finding candidate moments in an authorized video file
 - Subtitle rendering is basic synchronized text, not animated word-by-word karaoke captions.
 - The user must select the suggested moment; fully automatic multi-clip batch export is not implemented.
 
-## Optional Gemini video analysis
-
-Gemini multimodal analysis is optional and runs on the FastAPI server. It can inspect visual/audio context and return timestamped clip candidates alongside the existing Whisper transcript workflow. The API key must never be placed in frontend JavaScript or committed to the repository.
-
-Configure these server environment variables:
-- `GEMINI_API_KEY`: API key created in [Google AI Studio](https://aistudio.google.com/apikey).
-- `GEMINI_MODEL`: optional model override; default is `gemini-2.5-flash`.
-
-After setting the key and redeploying the backend, users can upload an authorized source video and choose **ANALISIS VISUAL + KONTEKS (GEMINI)**. Gemini analysis uses provider quota and may incur charges depending on the account and model. It is not an unlimited-free service. Uploaded video is sent to Google for analysis; users should only submit media they are authorized to share with that provider. The backend attempts to delete the temporary Gemini file after processing.
-
-The YouTube URL field remains metadata-only; Gemini integration does not bypass YouTube access or media rights restrictions.
-
 ## Run locally
 Requires Python 3.11 and FFmpeg.
 ```bash
