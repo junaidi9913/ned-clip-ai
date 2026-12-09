@@ -67,25 +67,29 @@ async function smokeTestOverlay(ff){
  const result=await ff.readFile('smoke-result.png');if(!result||result.length<20)throw Error('Mesin FFmpeg di browser tidak dapat membuat overlay subtitle.');
  for(const name of ['smoke-base.png','smoke-top.png','smoke-result.png']){try{await ff.deleteFile(name)}catch{}}
 }
+async function transcribeWav(ff){
+ const {pipeline,env}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.2');env.allowLocalModels=false;env.useBrowserCache=true;
+ const wav=await ff.readFile('voice.wav'),audioUrl=URL.createObjectURL(new Blob([wav],{type:'audio/wav'}));let model=null;
+ try{model=await pipeline('automatic-speech-recognition','onnx-community/whisper-tiny',{dtype:'q8'});return await model(audioUrl,{chunk_length_s:25,stride_length_s:5,return_timestamps:'word'})}
+ finally{URL.revokeObjectURL(audioUrl);if(model&&typeof model.dispose==='function'){try{await model.dispose()}catch{}}}
+}
 async function loadEngine(){say('Memuat mesin editing lokal FFmpeg...',4);const {FFmpeg}=await import('https://esm.sh/@ffmpeg/ffmpeg@0.12.10');const {toBlobURL}=await import('https://esm.sh/@ffmpeg/util@0.12.2');const ff=new FFmpeg();ff.on('log',({message})=>{if(message.includes('frame='))say('Sedang merender video di perangkat...',78)});await ff.load({coreURL:await toBlobURL('https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd/ffmpeg-core.js','text/javascript'),wasmURL:await toBlobURL('https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd/ffmpeg-core.wasm','application/wasm')});return ff}
 $('run').addEventListener('click',async()=>{
  if(!videoFile)return say('Pilih file video terlebih dahulu.');
  if(!$('rights').checked)return say('Centang konfirmasi hak/izin pemrosesan video.');
  if(videoFile.size>100*1024*1024)return say('Untuk menjaga memori HP, beta dibatasi 100 MB. Pilih video yang lebih kecil.');
  $('run').disabled=true;$('resultCard').classList.add('hidden');if(resultUrl)URL.revokeObjectURL(resultUrl);
- let ff=null,transcriber=null,captionNames=[],inputName='input.mp4';
+ let ff=null,captionNames=[],inputName='input.mp4';
  try{
   say('Membaca durasi video...',2);const meta=document.createElement('video');meta.preload='metadata';meta.src=videoUrl;await new Promise((resolve,reject)=>{meta.onloadedmetadata=resolve;meta.onerror=()=>reject(Error('Format video tidak dapat dibaca browser.'))});
   const duration=meta.duration;if(!Number.isFinite(duration)||duration<4)throw Error('Durasi video tidak valid atau terlalu pendek.');if(duration>600)throw Error('Untuk beta Android, durasi sumber maksimal 10 menit.');
-  say('Memuat model Whisper multilingual. Unduhan pertama dapat memerlukan waktu...',6);
-  const {pipeline,env}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.2');env.allowLocalModels=false;env.useBrowserCache=true;
-  transcriber=await pipeline('automatic-speech-recognition','onnx-community/whisper-tiny',{dtype:'q8'});
+  say('Menyiapkan mesin editing lokal. Unduhan pertama dapat memerlukan waktu...',6);
   ff=await loadEngine();say('Memeriksa dukungan overlay pada mesin FFmpeg perangkat...',18);await smokeTestOverlay(ff);const ext=(videoFile.name.split('.').pop()||'mp4').toLowerCase().replace(/[^a-z0-9]/g,'');inputName='input.'+ext;
   say('Membaca file dan mengekstrak audio...',22);await ff.writeFile(inputName,new Uint8Array(await videoFile.arrayBuffer()));
   await ff.exec(['-i',inputName,'-vn','-ac','1','-ar','16000','-f','wav','voice.wav']);
   say('AI sedang mentranskripsi ucapan dan mencari momen terbaik...',40);
-  const wav=await ff.readFile('voice.wav');const audioUrl=URL.createObjectURL(new Blob([wav.buffer],{type:'audio/wav'}));
-  let transcript;try{transcript=await transcriber(audioUrl,{chunk_length_s:25,stride_length_s:5,return_timestamps:'word'})}finally{URL.revokeObjectURL(audioUrl)}
+  say('AI Whisper sedang membaca ucapan. Model akan dilepas dari memori setelah transkripsi...',40);
+  const transcript=await transcribeWav(ff);try{await ff.deleteFile('voice.wav')}catch{}
   const raw=transcript.chunks||[];const words=raw.map(c=>({timestamp:Array.isArray(c.timestamp)?Number(c.timestamp[0]||0):Number(c.timestamp||0),end:Array.isArray(c.timestamp)?Number(c.timestamp[1]||c.timestamp[0]||0):Number(c.timestamp||0)+.35,text:String(c.text||'').trim()})).filter(w=>w.text&&Number.isFinite(w.timestamp));
   const pick=rankSegments(words,duration),start=Math.max(0,pick.start),end=Math.min(duration,pick.end),clipDuration=end-start;
   const captions=groupWords(words,start,end).slice(0,35);
@@ -110,7 +114,7 @@ $('run').addEventListener('click',async()=>{
   $('decision').textContent='AI memilih '+start.toFixed(1)+'s–'+end.toFixed(1)+'s (skor heuristik '+Math.round(pick.score)+'). '+captions.length+' kartu subtitle dibuat. Momen dipilih dari transkrip, bukan pemahaman visual.';
   say('Selesai! MP4 dibuat di perangkat. Tekan UNDUH MP4 KE HP.',100);
  }catch(e){console.error(e);say('Proses belum berhasil: '+(e.message||String(e))+'\nGunakan Chrome terbaru, video MP4 pendek, dan koneksi internet saat unduhan model/library.');}
- finally{if(ff){try{await ff.terminate()}catch{}}if(transcriber&&typeof transcriber.dispose==='function'){try{await transcriber.dispose()}catch{}}$('run').disabled=false}
+ finally{if(ff){try{await ff.terminate()}catch{}}$('run').disabled=false}
 });
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
 </script></body></html>
