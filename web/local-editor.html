@@ -101,7 +101,7 @@ async function smokeTestOverlay(ff){
 async function transcribeWav(ff){
  const {pipeline,env}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.2');env.allowLocalModels=false;env.useBrowserCache=true;
  const wav=await ff.readFile('voice.wav'),audioUrl=URL.createObjectURL(new Blob([wav],{type:'audio/wav'}));let model=null;
- try{model=await pipeline('automatic-speech-recognition','onnx-community/whisper-tiny',{dtype:'q8'});return await model(audioUrl,{chunk_length_s:25,stride_length_s:5,return_timestamps:'word'})}
+ try{model=await pipeline('automatic-speech-recognition','onnx-community/whisper-tiny',{dtype:'q8'});return await model(audioUrl,{chunk_length_s:25,stride_length_s:5,return_timestamps:true})}
  finally{URL.revokeObjectURL(audioUrl);if(model&&typeof model.dispose==='function'){try{await model.dispose()}catch{}}}
 }
 async function loadEngine(){say('Memuat mesin editing lokal FFmpeg...',4);const {FFmpeg}=await import('https://esm.sh/@ffmpeg/ffmpeg@0.12.10');const {toBlobURL}=await import('https://esm.sh/@ffmpeg/util@0.12.2');const ff=new FFmpeg();ff.on('log',({message})=>{if(message.includes('frame='))say('Sedang merender video di perangkat...',78)});await ff.load({classWorkerURL:new URL('./vendor/ffmpeg-worker.js',import.meta.url).href,coreURL:'https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm/ffmpeg-core.js',wasmURL:await toBlobURL('https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd/ffmpeg-core.wasm','application/wasm')});return ff}
@@ -132,7 +132,21 @@ $('run').addEventListener('click',async()=>{
   say('AI sedang mentranskripsi ucapan dan mencari momen terbaik...',40);
   say('AI Whisper sedang membaca ucapan. Model akan dilepas dari memori setelah transkripsi...',40);
   const transcript=await transcribeWav(ff);try{await ff.deleteFile('voice.wav')}catch{}
-  const raw=transcript.chunks||[];const words=raw.map(c=>({timestamp:Array.isArray(c.timestamp)?Number(c.timestamp[0]||0):Number(c.timestamp||0),end:Array.isArray(c.timestamp)?Number(c.timestamp[1]||c.timestamp[0]||0):Number(c.timestamp||0)+.35,text:String(c.text||'').trim()})).filter(w=>w.text&&Number.isFinite(w.timestamp));
+  const raw=transcript.chunks||[];
+  const words=raw.flatMap(chunk=>{
+   const text=String(chunk.text||'').trim(),parts=text.match(/\\S+/g)||[];
+   const stamp=Array.isArray(chunk.timestamp)?chunk.timestamp:[0,null];
+   const from=Number(stamp[0]??0),to=Number(stamp[1]);
+   if(!parts.length||!Number.isFinite(from))return [];
+   const end=Number.isFinite(to)&&to>from?to:from+Math.max(1,parts.length*.32);
+   const weights=parts.map(part=>Math.max(1,part.length)),total=weights.reduce((a,b)=>a+b,0);
+   let cursor=from;
+   return parts.map((part,index)=>{
+    const next=index===parts.length-1?end:cursor+(end-from)*(weights[index]/total);
+    const item={timestamp:cursor,end:Math.max(cursor+.08,next),text:part};
+    cursor=next;return item;
+   });
+  }).filter(w=>w.text&&Number.isFinite(w.timestamp));
   let pick=rankSegments(words,duration),visual=null;
   if($('visualAnalysis').checked){
    say('Menyiapkan AI visual lokal. Model CLIP mungkin perlu diunduh pertama kali...',48);
