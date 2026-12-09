@@ -21,7 +21,7 @@ from starlette.concurrency import run_in_threadpool
 
 from youtube_utils import parse_youtube_url
 from clip_ai import rank_clip_candidates
-from job_store import JobStore
+from job_store import JobStore, QueueFullError
 ROOT = Path(__file__).parent
 
 
@@ -112,6 +112,7 @@ JOB_ROOT.mkdir(parents=True, exist_ok=True)
 JOB_STORE = JobStore(os.getenv("NED_JOB_DB", str(ROOT / "data" / "ned-jobs.sqlite3")))
 _ACTIVE_JOB_PROCESSES = {}
 JOB_RETENTION_SECONDS = max(3600, int(os.getenv("NED_JOB_RETENTION_SECONDS", "86400")))
+MAX_PENDING_RENDER_JOBS = max(1, int(os.getenv("NED_MAX_PENDING_RENDER_JOBS", "5")))
 
 
 def _cleanup_expired_jobs():
@@ -264,6 +265,9 @@ async def enqueue_render_job(
     if shutil.which("ffmpeg") is None:
         raise HTTPException(503, "Mesin FFmpeg belum tersedia.")
     JOB_ROOT.mkdir(parents=True, exist_ok=True)
+    if JOB_STORE.pending_count() >= MAX_PENDING_RENDER_JOBS:
+        raise HTTPException(429, "Antrean render sedang penuh. Tunggu pekerjaan sebelumnya selesai.",
+                            headers={"Retry-After": "30"})
     _ensure_disk_space(MAX_UPLOAD_BYTES, JOB_ROOT)
     job_id = __import__("uuid").uuid4().hex
     workdir = JOB_ROOT / job_id
@@ -284,9 +288,13 @@ async def enqueue_render_job(
         source_duration = await run_in_threadpool(_probe_duration, source_path)
         if source_duration > MAX_SOURCE_SECONDS or end_seconds > source_duration + 0.25:
             raise HTTPException(400, "Rentang klip melebihi durasi sumber atau video terlalu panjang.")
-        job = JOB_STORE.enqueue("render", source_path, output_path, {
-            "start_seconds": start_seconds, "end_seconds": end_seconds,
-        })
+        try:
+            job = JOB_STORE.enqueue("render", source_path, output_path, {
+                "start_seconds": start_seconds, "end_seconds": end_seconds,
+            }, max_pending=MAX_PENDING_RENDER_JOBS)
+        except QueueFullError:
+            raise HTTPException(429, "Antrean render sedang penuh. Tunggu pekerjaan sebelumnya selesai.",
+                                headers={"Retry-After": "30"}) from None
         return {"status": "queued", "job": _public_job(job)}
     except Exception:
         shutil.rmtree(workdir, ignore_errors=True)
