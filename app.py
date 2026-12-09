@@ -298,5 +298,5 @@ async def analyze_video(video: UploadFile = File(...), rights_confirmed: bool = 
     except Exception as exc:
         raise HTTPException(503, "Mesin transkripsi gagal dijalankan. Coba ulang atau gunakan file yang lebih pendek.") from exc
     finally:
-        shutil.rmtree(workdir,ignore_errors=True)
+        shutil.rmtree(workdir, ignore_errors=True)
         await video.close()
