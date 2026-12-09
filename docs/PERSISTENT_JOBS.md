@@ -56,8 +56,9 @@ authentication.
   exposed as a render-job option.
 - Queue progress is FFmpeg output-time progress, not a detailed stage-by-stage
   upload/transcription/render estimate.
-- Terminal job files do not yet have an automatic retention/cleanup policy. Monitor
-  the persistent volume and keep backups.
+- Terminal job records and media are automatically pruned after 24 hours by default;
+  configure `NED_JOB_RETENTION_SECONDS` (minimum one hour). Monitor the persistent
+  volume and keep backups.
 - The queue API currently uses unguessable job IDs as capability tokens; it does
   not yet provide user accounts or per-user access control.
 - Android device testing is still required. Browser automation on Chromium is not
