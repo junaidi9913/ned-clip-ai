@@ -21,8 +21,6 @@ from starlette.concurrency import run_in_threadpool
 
 from youtube_utils import parse_youtube_url
 from clip_ai import rank_clip_candidates
-from gemini_video import analyze_video_with_gemini
-
 ROOT = Path(__file__).parent
 
 
@@ -243,64 +241,6 @@ async def create_clip(
         shutil.rmtree(workdir, ignore_errors=True)
         raise
     finally:
-        await video.close()
-
-
-@app.post("/api/analyze-video-gemini")
-async def analyze_video_gemini(video: UploadFile = File(...), rights_confirmed: bool = Form(...)):
-    """Analyze an authorized uploaded video with optional Gemini multimodal understanding."""
-    if not rights_confirmed:
-        raise HTTPException(400, "Konfirmasikan bahwa kamu memiliki hak atau izin untuk memproses video ini.")
-    if not os.getenv("GEMINI_API_KEY", "").strip():
-        raise HTTPException(503, "Gemini belum diaktifkan. Admin perlu menambahkan GEMINI_API_KEY pada environment server.")
-    suffix = Path(video.filename or "").suffix.lower()
-    if suffix not in ALLOWED_SUFFIXES or (video.content_type and video.content_type not in ALLOWED_VIDEO_TYPES):
-        raise HTTPException(415, "Format video tidak didukung.")
-    workdir = tempfile.mkdtemp(prefix="ned-gemini-")
-    source_path = Path(workdir) / f"source{suffix}"
-    total = 0
-    try:
-        with source_path.open("wb") as target:
-            while True:
-                chunk = await video.read(1024 * 1024)
-                if not chunk:
-                    break
-                total += len(chunk)
-                if total > MAX_UPLOAD_BYTES:
-                    raise HTTPException(413, "Ukuran video maksimal 500 MB.")
-                target.write(chunk)
-        if total == 0:
-            raise HTTPException(400, "File video kosong.")
-        source_duration = await run_in_threadpool(_probe_duration, source_path)
-        if source_duration > MAX_SOURCE_SECONDS:
-            raise HTTPException(413, f"Durasi video sumber maksimal {MAX_SOURCE_SECONDS} detik.")
-        mime_by_suffix = {
-            ".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/quicktime",
-            ".webm": "video/webm", ".mkv": "video/x-matroska",
-        }
-        mime_type = mime_by_suffix.get(suffix, "video/mp4")
-        try:
-            result = await run_in_threadpool(
-                analyze_video_with_gemini, str(source_path), mime_type
-            )
-        except TimeoutError as exc:
-            raise HTTPException(504, str(exc)) from exc
-        except RuntimeError as exc:
-            raise HTTPException(502, str(exc)) from exc
-        except Exception as exc:
-            # Do not leak provider internals or API credentials into client responses.
-            raise HTTPException(502, "Analisis Gemini gagal. Periksa konfigurasi API, kuota, dan format video server.") from exc
-        bounded = []
-        for candidate in result.get("candidates", []):
-            if candidate["end"] > source_duration:
-                continue
-            bounded.append(candidate)
-        result["candidates"] = bounded
-        return result
-    except HTTPException:
-        raise
-    finally:
-        shutil.rmtree(workdir, ignore_errors=True)
         await video.close()
 
 
