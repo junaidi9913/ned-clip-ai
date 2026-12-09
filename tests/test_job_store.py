@@ -76,6 +76,17 @@ class PersistentJobStoreTests(unittest.TestCase):
         self.assertEqual(restarted.requeue_after_shutdown(job["id"])["state"], "queued")
         self.assertEqual(restarted.claim_next()["id"], job["id"])
 
+    def test_expired_terminal_job_is_pruned(self):
+        job = self.store.enqueue("render", self.source, self.output, {})
+        self.store.claim_next()
+        self.store.finish(job["id"], "succeeded")
+        with self.store._connect() as db:
+            db.execute("UPDATE jobs SET finished_at=? WHERE id=?", (time.time() - 7200, job["id"]))
+        expired = self.store.prune_expired(retention_seconds=3600)
+        self.assertEqual(len(expired), 1)
+        self.assertEqual(expired[0]["id"], job["id"])
+        self.assertIsNone(self.store.get(job["id"]))
+
     def test_terminal_state_validation(self):
         job = self.store.enqueue("render", self.source, self.output, {})
         self.store.claim_next()
