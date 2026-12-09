@@ -42,6 +42,12 @@ jobs:
           PY
           node --check /tmp/ned-clip-ai.js
           node --check /tmp/ned-local-editor.js
+          grep -q 'overlay=' web/local-editor.html
+          ! grep -q 'subtitles=' web/local-editor.html
+      - name: Smoke-test FFmpeg overlay filter
+        run: |
+          ffmpeg -hide_banner -f lavfi -i color=c=black:s=160x160:d=1 -f lavfi -i color=c=red@0.5:s=40x40:d=1,format=rgba -filter_complex "[0:v][1:v]overlay=10:10" -frames:v 1 /tmp/ned-overlay-smoke.png
+          test -s /tmp/ned-overlay-smoke.png
       - name: Test API and clip ranking
         run: python -m unittest discover -s tests -v
       - name: Build backend Docker image
