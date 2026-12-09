@@ -91,16 +91,16 @@ async def _analysis_capacity():
         _MEDIA_SEMAPHORE.release()
 
 
-def _ensure_disk_space(required_bytes: int = 0):
-    free_bytes = shutil.disk_usage(tempfile.gettempdir()).free
+def _ensure_disk_space(required_bytes: int = 0, storage_path=None):
+    free_bytes = shutil.disk_usage(storage_path or tempfile.gettempdir()).free
     if free_bytes - required_bytes < MIN_FREE_DISK_BYTES:
         raise HTTPException(507, "Penyimpanan server hampir penuh. Coba lagi setelah ruang tersedia.")
 
 
-def _write_upload_chunk(target, chunk: bytes, total: int):
+def _write_upload_chunk(target, chunk: bytes, total: int, storage_path=None):
     if total > MAX_UPLOAD_BYTES:
         raise HTTPException(413, "Ukuran video maksimal 500 MB.")
-    _ensure_disk_space(len(chunk))
+    _ensure_disk_space(len(chunk), storage_path)
     target.write(chunk)
 
 ALLOWED_VIDEO_TYPES = {"video/mp4", "video/quicktime", "video/webm", "video/x-matroska", "application/octet-stream"}
@@ -262,7 +262,7 @@ async def enqueue_render_job(
         raise HTTPException(400, "Rentang waktu klip tidak valid.")
     if shutil.which("ffmpeg") is None:
         raise HTTPException(503, "Mesin FFmpeg belum tersedia.")
-    _ensure_disk_space(MAX_UPLOAD_BYTES)
+    _ensure_disk_space(MAX_UPLOAD_BYTES, JOB_ROOT)
     job_id = __import__("uuid").uuid4().hex
     workdir = JOB_ROOT / job_id
     workdir.mkdir(parents=True, exist_ok=False)
@@ -276,7 +276,7 @@ async def enqueue_render_job(
                 if not chunk:
                     break
                 total += len(chunk)
-                _write_upload_chunk(target, chunk, total)
+                _write_upload_chunk(target, chunk, total, JOB_ROOT)
         if total == 0:
             raise HTTPException(400, "File video kosong.")
         source_duration = await run_in_threadpool(_probe_duration, source_path)
