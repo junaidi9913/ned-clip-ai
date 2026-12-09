@@ -97,7 +97,7 @@ class ApiIntegrationTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 400)
 
-    @patch("urllib.request.urlopen", return_value=FakeYouTubeResponse())
+    @patch("app.urlopen", return_value=FakeYouTubeResponse())
     def test_inspect_youtube_returns_public_metadata(self, mocked_urlopen):
         response = self.client.post(
             "/api/inspect-youtube",
