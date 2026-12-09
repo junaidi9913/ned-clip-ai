@@ -13,7 +13,7 @@ A mobile-first web app for finding candidate moments in an authorized video file
 ## Important limitations
 - A YouTube link is used for metadata inspection only. The app does not download video bytes from YouTube.
 - The original/authorized video file must be uploaded separately.
-- The browser beta has an optional on-device visual analysis path using Transformers.js zero-shot image classification (CLIP) on sampled video frames. It scores visual context labels and combines the selected visual window with speech timestamps; this is frame-level classification, not full temporal video understanding, emotion recognition, or a guarantee of virality.
+- The browser beta has an optional on-device visual analysis path using Transformers.js zero-shot image classification (CLIP) on sampled video frames. It scores visual context labels and combines candidate transcript windows with sampled-frame visual scores; this is frame-level classification, not full temporal video understanding, emotion recognition, or a guarantee of virality.
 - Subtitle rendering is basic synchronized text, not animated word-by-word karaoke captions.
 - The user must select the suggested moment; fully automatic multi-clip batch export is not implemented.
 
