@@ -187,6 +187,7 @@ async def _execute_render_job(job):
             except asyncio.TimeoutError:
                 process.kill()
                 await process.wait()
+        JOB_STORE.requeue_after_shutdown(job["id"])
         raise
     except Exception:
         if process.returncode is None:
@@ -286,7 +287,10 @@ async def cancel_job(job_id: str):
         raise HTTPException(404, "Pekerjaan tidak ditemukan.")
     process = _ACTIVE_JOB_PROCESSES.get(job_id)
     if process and process.returncode is None:
-        process.terminate()
+        try:
+            process.terminate()
+        except ProcessLookupError:
+            pass
     return {"job": _public_job(JOB_STORE.get(job_id))}
 
 
