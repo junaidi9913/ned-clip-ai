@@ -43,9 +43,13 @@ class JobStore:
                     created_at REAL NOT NULL,
                     updated_at REAL NOT NULL,
                     started_at REAL,
-                    finished_at REAL
+                    finished_at REAL,
+                    heartbeat_at REAL
                 )
             """)
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(jobs)").fetchall()}
+            if "heartbeat_at" not in columns:
+                db.execute("ALTER TABLE jobs ADD COLUMN heartbeat_at REAL")
             db.execute("CREATE INDEX IF NOT EXISTS jobs_queue_idx ON jobs(state, created_at)")
 
     def enqueue(self, kind, input_path, output_path, params):
@@ -67,7 +71,7 @@ class JobStore:
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
-                "SELECT id FROM jobs WHERE state='queued' ORDER BY created_at, id LIMIT 1"
+                "SELECT id FROM jobs WHERE state='queued' AND NOT EXISTS (SELECT 1 FROM jobs WHERE state='running') ORDER BY created_at, id LIMIT 1"
             ).fetchone()
             if row is None:
                 db.commit()
@@ -101,11 +105,19 @@ class JobStore:
         now = time.time()
         with self._connect() as db:
             db.execute(
-                """UPDATE jobs SET progress=?, updated_at=?
+                """UPDATE jobs SET progress=?, updated_at=?, heartbeat_at=?
                 WHERE id=? AND state='running' AND cancel_requested=0""",
-                (max(1, min(99, int(progress))), now, job_id),
+                (max(1, min(99, int(progress))), now, now, job_id),
             )
         return self.get(job_id)
+
+    def touch(self, job_id):
+        now = time.time()
+        with self._connect() as db:
+            db.execute(
+                "UPDATE jobs SET updated_at=?, heartbeat_at=? WHERE id=? AND state='running'",
+                (now, now, job_id),
+            )
 
     def request_cancel(self, job_id):
         now = time.time()
@@ -118,7 +130,7 @@ class JobStore:
             if row["state"] == "queued":
                 db.execute(
                     """UPDATE jobs SET state='cancelled', cancel_requested=1,
-                    updated_at=?, finished_at=? WHERE id=?""", (now, now, job_id)
+                    updated_at=?, finished_at=?, heartbeat_at=NULL WHERE id=?""", (now, now, job_id)
                 )
             elif row["state"] == "running":
                 db.execute(
@@ -140,21 +152,23 @@ class JobStore:
             )
         return self.get(job_id)
 
-    def recover_interrupted(self):
-        """Requeue jobs interrupted by process death when their input still exists."""
+    def recover_interrupted(self, stale_after_seconds=30):
+        """Requeue only jobs whose worker heartbeat is stale after process death."""
         recovered = 0
         failed = 0
         now = time.time()
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
+            cutoff = now - max(1, stale_after_seconds)
             rows = db.execute(
-                "SELECT id, input_path FROM jobs WHERE state='running'"
+                """SELECT id, input_path FROM jobs WHERE state='running'
+                AND (heartbeat_at IS NULL OR heartbeat_at < ?)""", (cutoff,)
             ).fetchall()
             for row in rows:
                 if Path(row["input_path"]).is_file():
                     db.execute(
                         """UPDATE jobs SET state='queued', progress=0, started_at=NULL,
-                        updated_at=?, cancel_requested=0 WHERE id=?""",
+                        updated_at=?, heartbeat_at=NULL, cancel_requested=0 WHERE id=?""",
                         (now, row["id"]),
                     )
                     recovered += 1
