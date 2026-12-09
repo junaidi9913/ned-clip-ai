@@ -70,6 +70,14 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(home.status_code, 200)
         self.assertIn("NED Clip AI", home.text)
 
+    def test_local_editor_and_pwa_assets_are_served(self):
+        editor = self.client.get("/local-editor.html")
+        self.assertEqual(editor.status_code, 200)
+        self.assertIn("LOCAL AI AUTO EDITOR", editor.text)
+        self.assertEqual(self.client.get("/sw.js").status_code, 200)
+        self.assertEqual(self.client.get("/manifest.webmanifest").status_code, 200)
+        self.assertEqual(self.client.get("/vendor/ffmpeg-worker.js").status_code, 200)
+
     def test_inspect_rejects_invalid_url(self):
         response = self.client.post(
             "/api/inspect-youtube",
