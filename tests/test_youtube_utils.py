@@ -60,15 +60,8 @@ if __name__ == "__main__":
     unittest.main()
 
 
-# API integration tests use a stub for the optional heavy speech model.
-import sys
-import types
+# API integration tests
 from unittest.mock import patch
-
-if "faster_whisper" not in sys.modules:
-    fake_whisper = types.ModuleType("faster_whisper")
-    fake_whisper.WhisperModel = object
-    sys.modules["faster_whisper"] = fake_whisper
 
 from fastapi.testclient import TestClient
 import app as ned_app
