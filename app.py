@@ -2,12 +2,15 @@ import os, re, json, uuid, subprocess
 from pathlib import Path
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.staticfiles import StaticFiles
+from fastapi.middleware.cors import CORSMiddleware
 from faster_whisper import WhisperModel
 
 ROOT=Path(__file__).parent
 TMP=ROOT/"tmp"; OUT=ROOT/"static"/"clips"
 TMP.mkdir(exist_ok=True); OUT.mkdir(parents=True,exist_ok=True)
 app=FastAPI(title="NED CLIP AI")
+allowed_origins=[x.strip() for x in os.getenv("CORS_ORIGINS","https://junaidi9913.github.io,http://localhost:8000,http://127.0.0.1:8000").split(",") if x.strip()]
+app.add_middleware(CORSMiddleware,allow_origins=allowed_origins,allow_methods=["GET","POST"],allow_headers=["*"])
 app.mount("/static",StaticFiles(directory=ROOT/"static"),name="static")
 
 @app.get("/health")
