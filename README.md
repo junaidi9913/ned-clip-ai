@@ -45,3 +45,9 @@ Set the app's **Alamat API server** to the HTTPS URL of the deployed FastAPI bac
 ### Automated rendering check
 
 The GitHub Actions validation workflow installs FFmpeg and creates a short synthetic video to verify vertical MP4 rendering with burned-in subtitles through the API.
+
+## Local AI Auto Editor (beta)
+
+A no-backend browser prototype is available at [web/local-editor.html](web/local-editor.html). It uses FFmpeg.wasm for local media processing and Transformers.js with Whisper for local speech transcription, then automatically chooses one transcript-based segment, burns phrase subtitles, and exports a vertical MP4. Open the static site over HTTPS in a modern Chromium browser on Android.
+
+This is an early prototype, not the production-ready editor yet. Initial package/model downloads require internet; large models and video processing may exceed mobile memory. Moment selection is transcript-based (not visual understanding), and context-aware SFX/music, advanced motion effects, and multi-clip montage are not implemented. See [docs/LOCAL_AI_EDITOR.md](docs/LOCAL_AI_EDITOR.md).
