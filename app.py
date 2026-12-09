@@ -263,6 +263,7 @@ async def enqueue_render_job(
         raise HTTPException(400, "Rentang waktu klip tidak valid.")
     if shutil.which("ffmpeg") is None:
         raise HTTPException(503, "Mesin FFmpeg belum tersedia.")
+    JOB_ROOT.mkdir(parents=True, exist_ok=True)
     _ensure_disk_space(MAX_UPLOAD_BYTES, JOB_ROOT)
     job_id = __import__("uuid").uuid4().hex
     workdir = JOB_ROOT / job_id
