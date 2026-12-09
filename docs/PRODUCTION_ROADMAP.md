@@ -78,6 +78,31 @@ Integrate experimental work only after its dependencies, memory profile, browser
 - Measure processing time, peak memory, output quality, and failure rate.
 - Document hosting limits and a local-only operating mode.
 
+## Resource controls added in the current branch
+
+The API now has conservative, process-local admission controls:
+- At most two media requests are admitted at once by default.
+- At most one server render runs at once by default.
+- Capacity wait is bounded to 30 seconds; requests that cannot enter receive HTTP 503 with a Retry-After hint.
+- Uploads retain the 500 MB cap and check available temporary-disk space before accepting a job and while writing chunks.
+- A configurable 1 GiB free-space reserve is maintained by default.
+- Limits can be tuned with `NED_MAX_CONCURRENT_MEDIA_JOBS`, `NED_MAX_CONCURRENT_RENDER_JOBS`, `NED_CAPACITY_WAIT_SECONDS`, and `NED_MIN_FREE_DISK_BYTES`.
+
+These controls are intentionally per process. They are not a durable queue and do not coordinate multiple Uvicorn workers or multiple containers. Do not scale the API horizontally until a shared job broker and shared resource accounting are implemented.
+
+## Job lifecycle implementation plan
+
+The durable job lifecycle remains outstanding and is the next architectural milestone:
+1. Introduce a persistent job record with a generated ID, owner/session access token, state, progress, timestamps, attempt count, and safe error code.
+2. Use a shared queue (Redis-backed worker queue or equivalent managed queue) rather than in-memory tasks for production.
+3. Split upload acceptance from execution: persist authorized source media, enqueue, and return the job ID immediately.
+4. Expose authenticated status/progress polling and cancellation. Cancellation must terminate the actual FFmpeg process; do not merely cancel the HTTP coroutine while a native subprocess continues.
+5. Make retries bounded and idempotent, with cleanup/retention policies for source, intermediate, and output files.
+6. Recover queued/running jobs after worker restart and mark unrecoverable jobs failed with an actionable reason.
+7. Add integration tests for queue saturation, duplicate requests, cancellation, worker restart, disk pressure, and output retention.
+
+A lightweight in-memory queue may be used only for local development and must be labeled non-durable. The production API must not claim crash recovery until the shared queue and restart tests exist.
+
 ## Current known limitations
 
 - The server path currently requires the source video file separately; a YouTube URL alone supplies metadata, not video bytes.
