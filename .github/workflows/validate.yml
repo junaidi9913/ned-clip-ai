@@ -3,7 +3,7 @@ name: Validate NED Clip AI
 on:
   pull_request:
   push:
-    branches: [main, feat/youtube-link-first-mvp]
+    branches: [main]
 
 permissions:
   contents: read
