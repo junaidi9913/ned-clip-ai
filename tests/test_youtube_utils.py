@@ -266,6 +266,48 @@ class RenderJobApiTests(unittest.TestCase):
                     self.assertEqual(downloaded.headers.get("content-type"), "video/mp4")
                     self.assertIn(b"ftyp", downloaded.content[:32])
                     self.assertGreater(len(downloaded.content), 1000)
+                    rendered = root / "downloaded.mp4"
+                    rendered.write_bytes(downloaded.content)
+                    probe = subprocess.run([
+                        "ffprobe", "-v", "error", "-select_streams", "v:0",
+                        "-show_entries", "stream=width,height", "-of", "csv=s=x:p=0",
+                        str(rendered),
+                    ], check=True, capture_output=True, text=True, timeout=15)
+                    self.assertEqual(probe.stdout.strip(), "720x1280")
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is not installed")
+    def test_worker_recovers_stale_job_during_server_startup(self):
+        with tempfile.TemporaryDirectory(prefix="ned-restart-job-test-") as directory:
+            root = Path(directory)
+            job_dir = root / "queued" / "recovered"
+            job_dir.mkdir(parents=True)
+            source = job_dir / "source.mp4"
+            subprocess.run([
+                "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                "-f", "lavfi", "-i", "color=c=green:s=320x240:r=24:d=3",
+                "-f", "lavfi", "-i", "sine=frequency=550:duration=3",
+                "-shortest", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                "-c:a", "aac", str(source),
+            ], check=True, capture_output=True, timeout=30)
+            output = job_dir / "recovered.mp4"
+            store = JobStore(root / "restart.sqlite3")
+            job = store.enqueue("render", source, output, {"start_seconds": 0, "end_seconds": 2.5})
+            store.claim_next()
+            with store._connect() as db:
+                db.execute("UPDATE jobs SET heartbeat_at=? WHERE id=?", (time.time() - 60, job["id"]))
+            with patch.object(ned_app, "JOB_STORE", store), patch.object(ned_app, "JOB_ROOT", root / "queued"):
+                with TestClient(ned_app.app) as client:
+                    deadline = time.time() + 30
+                    recovered = store.get(job["id"])
+                    while time.time() < deadline:
+                        recovered = store.get(job["id"])
+                        if recovered["state"] in {"succeeded", "failed", "cancelled"}:
+                            break
+                        time.sleep(0.15)
+                    self.assertEqual(recovered["state"], "succeeded", recovered)
+                    downloaded = client.get(f"/api/jobs/{job['id']}/download")
+                    self.assertEqual(downloaded.status_code, 200)
+                    self.assertIn(b"ftyp", downloaded.content[:32])
 
 class ResourceGuardTests(unittest.IsolatedAsyncioTestCase):
     async def test_capacity_timeout_returns_retryable_503(self):
