@@ -82,3 +82,56 @@ async def analyze(youtube_url:str=Form(...), video:UploadFile=File(...), languag
     finally:
         for p in (src,wav):
             if p.exists(): p.unlink()
+
+@app.post("/api/inspect-youtube")
+async def inspect_youtube(youtube_url: str = Form(...)):
+    """Inspect public YouTube metadata only; does not download or transcribe media."""
+    from urllib.parse import urlsplit, parse_qs, urlencode
+    from urllib.request import Request, urlopen
+    from urllib.error import HTTPError, URLError
+
+    raw = youtube_url.strip()
+    try:
+        parsed = urlsplit(raw)
+    except Exception:
+        raise HTTPException(400, "Format tautan tidak valid.")
+
+    host = (parsed.hostname or "").lower()
+    allowed_hosts = {"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"}
+    if parsed.scheme != "https" or host not in allowed_hosts:
+        raise HTTPException(400, "Gunakan tautan HTTPS dari youtube.com atau youtu.be.")
+
+    video_id = ""
+    if host == "youtu.be":
+        video_id = parsed.path.strip("/").split("/")[0]
+    elif parsed.path == "/watch":
+        video_id = parse_qs(parsed.query).get("v", [""])[0]
+    elif parsed.path.startswith(("/shorts/", "/embed/")):
+        video_id = parsed.path.split("/")[2] if len(parsed.path.split("/")) > 2 else ""
+
+    if not re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id):
+        raise HTTPException(400, "ID video YouTube tidak dikenali. Periksa kembali tautannya.")
+
+    canonical_url = f"https://www.youtube.com/watch?v={video_id}"
+    endpoint = "https://www.youtube.com/oembed?" + urlencode({"url": canonical_url, "format": "json"})
+    request = Request(endpoint, headers={"User-Agent": "NED-Clip-AI/0.1"})
+    try:
+        with urlopen(request, timeout=10) as response:
+            metadata = json.loads(response.read(1_000_000).decode("utf-8"))
+    except HTTPError as exc:
+        if exc.code in (401, 403, 404):
+            raise HTTPException(404, "Metadata video tidak tersedia. Video mungkin privat, dihapus, atau membatasi embed.")
+        raise HTTPException(502, "YouTube belum dapat memberikan metadata. Coba lagi nanti.")
+    except (URLError, TimeoutError, ValueError):
+        raise HTTPException(502, "Tidak dapat menghubungi layanan metadata YouTube saat ini.")
+
+    return {
+        "status": "metadata_ready",
+        "video_id": video_id,
+        "canonical_url": canonical_url,
+        "title": metadata.get("title", "Judul tidak tersedia"),
+        "author": metadata.get("author_name", "Kanal tidak tersedia"),
+        "thumbnail_url": metadata.get("thumbnail_url"),
+        "message": "Tautan berhasil diperiksa. Tahap analisis momen membutuhkan transkrip atau sumber media yang dapat diakses secara sah.",
+        "next_step": "authorized_transcript_or_media"
+    }
