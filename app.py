@@ -16,7 +16,8 @@ from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
-from youtube_utils import parse_youtube_url\nfrom clip_ai import rank_clip_candidates
+from youtube_utils import parse_youtube_url
+from clip_ai import rank_clip_candidates
 
 ROOT = Path(__file__).parent
 STATIC_DIR = ROOT / "static"
