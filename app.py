@@ -1,4 +1,5 @@
 """NED Clip AI API — metadata inspection and authorized-file clip rendering MVP."""
+import asyncio
 import json
 import math
 import os
@@ -13,6 +14,7 @@ from urllib.error import HTTPError, URLError
 from fastapi import FastAPI, Form, HTTPException, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
@@ -38,15 +40,52 @@ def _transcribe_audio(audio_path: str, model_name: str):
     return segments, getattr(info, "language", "unknown")
 
 WEB_INDEX = ROOT / "web" / "index.html"
+LOCAL_EDITOR = ROOT / "web" / "local-editor.html"
+MAX_SOURCE_SECONDS = 600
+_TRANSCRIPTION_SEMAPHORE = asyncio.Semaphore(1)
 MAX_UPLOAD_BYTES = 500 * 1024 * 1024
 MAX_CLIP_SECONDS = 180
 ALLOWED_VIDEO_TYPES = {"video/mp4", "video/quicktime", "video/webm", "video/x-matroska", "application/octet-stream"}
 ALLOWED_SUFFIXES = {".mp4", ".mov", ".m4v", ".webm", ".mkv"}
 
 app = FastAPI(title="NED Clip AI")
+app.mount("/vendor", StaticFiles(directory=ROOT / "web" / "vendor"), name="vendor")
 _cors_origins = [origin.strip() for origin in os.getenv("CORS_ORIGINS", "*").split(",") if origin.strip()]
 app.add_middleware(CORSMiddleware, allow_origins=_cors_origins, allow_credentials=False,
                    allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
+
+
+@app.get("/local-editor.html")
+def local_editor():
+    return FileResponse(LOCAL_EDITOR)
+
+
+@app.get("/sw.js")
+def service_worker():
+    return FileResponse(ROOT / "web" / "sw.js", media_type="application/javascript")
+
+
+@app.get("/manifest.webmanifest")
+def web_manifest():
+    return FileResponse(ROOT / "web" / "manifest.webmanifest", media_type="application/manifest+json")
+
+
+def _probe_duration(path: Path) -> float:
+    """Read media duration with ffprobe and reject malformed/unsupported inputs."""
+    if shutil.which("ffprobe") is None:
+        raise HTTPException(503, "FFprobe belum tersedia pada server ini.")
+    try:
+        result = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+             "-of", "default=noprint_wrappers=1:nokey=1", str(path)],
+            capture_output=True, text=True, timeout=20, check=True,
+        )
+        duration = float(result.stdout.strip())
+    except (subprocess.SubprocessError, ValueError):
+        raise HTTPException(422, "Metadata durasi video tidak dapat dibaca.") from None
+    if not math.isfinite(duration) or duration <= 0:
+        raise HTTPException(422, "Durasi video tidak valid.")
+    return duration
 
 
 @app.get("/health")
@@ -129,6 +168,11 @@ async def create_clip(
                 target.write(chunk)
         if total == 0:
             raise HTTPException(400, "File video kosong.")
+        source_duration = _probe_duration(source_path)
+        if source_duration > MAX_SOURCE_SECONDS:
+            raise HTTPException(413, f"Durasi video sumber maksimal {MAX_SOURCE_SECONDS} detik.")
+        if end_seconds > source_duration + 0.25:
+            raise HTTPException(400, "Waktu akhir klip melebihi durasi video sumber.")
         try:
             subtitle_segments = json.loads(subtitles_json or "[]")
         except json.JSONDecodeError as exc:
@@ -220,6 +264,9 @@ async def analyze_video(video: UploadFile = File(...), rights_confirmed: bool = 
                 target.write(chunk)
         if total == 0:
             raise HTTPException(400, "File video kosong.")
+        source_duration = _probe_duration(source_path)
+        if source_duration > MAX_SOURCE_SECONDS:
+            raise HTTPException(413, f"Durasi video sumber maksimal {MAX_SOURCE_SECONDS} detik.")
         extract_command = [
             "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
             "-i", str(source_path), "-vn", "-ac", "1", "-ar", "16000",
@@ -230,7 +277,11 @@ async def analyze_video(video: UploadFile = File(...), rights_confirmed: bool = 
         )
         if extract.returncode != 0 or not audio_path.exists():
             raise HTTPException(422, "Audio video tidak dapat dibaca.")
-        segments, language = await run_in_threadpool(_transcribe_audio, str(audio_path), os.getenv("WHISPER_MODEL", "tiny"))
+        # Serialize CPU-heavy Whisper jobs; cancelling a thread await does not stop native inference.
+        async with _TRANSCRIPTION_SEMAPHORE:
+            segments, language = await run_in_threadpool(
+                _transcribe_audio, str(audio_path), os.getenv("WHISPER_MODEL", "tiny")
+            )
         if not segments:
             raise HTTPException(422, "Ucapan tidak terdeteksi. Pastikan video memiliki audio yang jelas.")
         return {
