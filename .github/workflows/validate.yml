@@ -66,6 +66,7 @@ jobs:
           SERVER_PID=$!
           trap 'kill $SERVER_PID' EXIT
           node tests/run-wasm-smoke.cjs
+          node tests/mobile-ui-smoke.cjs
       - name: Test API and clip ranking
         run: python -m unittest discover -s tests -v
       - name: Build backend Docker image
