@@ -2,7 +2,7 @@ name: Validate NED Clip AI
 
 on:
   push:
-    branches: [main, feat/youtube-link-first-mvp]
+    branches: [main, feat/youtube-link-first-mvp, feat/local-ai-auto-editor]
 
 permissions:
   contents: read
@@ -34,12 +34,12 @@ jobs:
           import re
           from pathlib import Path
           html = Path("web/index.html").read_text(encoding="utf-8")
-          scripts = re.findall(r"<script>(.*?)</script>", html, flags=re.S)
+          scripts = re.findall(r"<script(?:\\s+type=\"module\")?>(.*?)</script>", html, flags=re.S)
           if not scripts:
               raise SystemExit("No inline JavaScript block found")
           Path("/tmp/ned-clip-ai.js").write_text("\n".join(scripts), encoding="utf-8")
           PY
-          node --check /tmp/ned-clip-ai.js
+          node --check /tmp/ned-clip-ai.js\n          node --check /tmp/ned-local-editor.js
       - name: Test API and clip ranking
         run: python -m unittest discover -s tests -v
       - name: Build backend Docker image
