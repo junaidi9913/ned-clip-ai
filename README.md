@@ -40,3 +40,8 @@ Set the app's **Alamat API server** to the HTTPS URL of the deployed FastAPI bac
 - Maximum clip duration: 180 seconds.
 - Only process video you own or have permission to edit and reuse. Permission for the video does not automatically cover third-party music or footage inside it.
 - Free hosting may sleep, limit memory, or reject large uploads. No unlimited free compute is promised.
+
+
+### Automated rendering check
+
+The GitHub Actions validation workflow installs FFmpeg and creates a short synthetic video to verify vertical MP4 rendering with burned-in subtitles through the API.
