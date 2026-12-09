@@ -36,3 +36,5 @@ Serve the `web` folder from a static HTTPS host. Open `local-editor.html` in a m
 - The FFmpeg 0.12.10 wrapper's module worker is served from `web/vendor/ffmpeg-worker.js` on the same origin as the editor. This avoids trying to construct a browser Worker directly from a cross-origin CDN URL.
 - The local worker imports its small protocol constants and error modules from the same directory. The FFmpeg core JavaScript and WebAssembly binary remain pinned to `@ffmpeg/core@0.12.6` and are fetched from unpkg as Blob URLs.
 - CI serves the repository root so the browser smoke test can load the same-origin worker from `web/vendor/`.
+
+The locally hosted worker is adapted from `@ffmpeg/ffmpeg` v0.12.10 and distributed under its MIT license; see `web/vendor/FFMPEG-WASM-LICENSE.txt`.
