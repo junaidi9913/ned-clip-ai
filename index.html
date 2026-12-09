@@ -5,11 +5,11 @@
 </style></head><body><main>
 <header class="hero"><div class="bolt">⚡</div><h1>NED CLIP AI</h1><div class="muted">STORY MOMENT FINDER • NED IDEA</div><span class="tag">Gratis • proses di perangkat</span></header>
 <section class="card">
-<div class="warn"><b>Privasi & batasan:</b> Video diproses di browser HP. Tidak ada server NED yang menerima file. Subtitle otomatis memakai fitur pengenal suara browser jika tersedia (fitur ini dapat memerlukan internet dan dukungan Chrome). Hasil subtitle bisa diekspor sebagai .SRT terpisah.</div>
+<div class="warn"><b>Privasi & batasan:</b> Video diproses di browser HP. Tidak ada server NED yang menerima file. Subtitle percobaan memakai pengenal suara browser melalui mikrofon: suara video harus terdengar dari speaker HP saat diputar. Fitur ini memerlukan internet, izin mikrofon, dan dukungan browser. Hasil subtitle diekspor sebagai .SRT terpisah.</div>
 <label for="file">1. Pilih video dari HP</label><input id="file" type="file" accept="video/*">
 <video id="video" class="video" controls playsinline></video>
 <div class="grid"><div><label for="minLen">Durasi klip minimum</label><select id="minLen"><option value="30">30 detik</option><option value="45">45 detik</option><option value="60" selected>60 detik</option></select></div><div><label for="maxLen">Durasi maksimum</label><select id="maxLen"><option value="60">60 detik</option><option value="90" selected>90 detik</option><option value="180">3 menit</option></select></div></div>
-<button id="listen" class="wide">🎙️ MULAI ANALISIS CERITA</button><div class="muted">Putar video dari awal. Aplikasi akan mencatat ucapan, membuat subtitle, lalu menandai kalimat dengan sinyal cerita seperti “ternyata”, “tetapi”, “rahasia”, dan “akhirnya”.</div>
+<button id="listen" class="wide">🎙️ MULAI ANALISIS CERITA</button><div class="muted">Naikkan volume speaker HP, izinkan mikrofon jika diminta, lalu putar video dari awal. Aplikasi mendengar suara melalui mikrofon dan menandai kata pemicu cerita seperti “ternyata”, “tetapi”, “rahasia”, dan “akhirnya”.</div>
 <div id="status" class="status">Pilih video untuk memulai.</div>
 </section>
 <section class="card"><b>2. Momen menarik terdeteksi</b><div class="muted">Pilih momen, lalu atur titik awal dan akhir sebelum mengekspor.</div><div id="moments" class="muted" style="margin-top:10px">Belum ada momen. Putar video sambil menjalankan analisis.</div></section>
