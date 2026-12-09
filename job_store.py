@@ -13,6 +13,11 @@ from pathlib import Path
 DEFAULT_DB = Path(os.getenv("NED_JOB_DB", "data/ned-jobs.sqlite3"))
 
 
+class QueueFullError(RuntimeError):
+    """Raised when the configured pending-job limit has been reached."""
+
+
+
 class JobStore:
     def __init__(self, db_path=None):
         self.db_path = Path(db_path or DEFAULT_DB)
@@ -52,10 +57,26 @@ class JobStore:
                 db.execute("ALTER TABLE jobs ADD COLUMN heartbeat_at REAL")
             db.execute("CREATE INDEX IF NOT EXISTS jobs_queue_idx ON jobs(state, created_at)")
 
-    def enqueue(self, kind, input_path, output_path, params):
+    def pending_count(self):
+        """Count queued and running jobs using the shared persistent database."""
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT COUNT(*) AS total FROM jobs WHERE state IN ('queued', 'running')"
+            ).fetchone()
+        return int(row["total"])
+
+    def enqueue(self, kind, input_path, output_path, params, max_pending=None):
         job_id = uuid.uuid4().hex
         now = time.time()
         with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if max_pending is not None:
+                row = db.execute(
+                    "SELECT COUNT(*) AS total FROM jobs WHERE state IN ('queued', 'running')"
+                ).fetchone()
+                if int(row["total"]) >= max(1, int(max_pending)):
+                    db.rollback()
+                    raise QueueFullError("Render queue is at capacity")
             db.execute(
                 """INSERT INTO jobs
                 (id, kind, state, progress, input_path, output_path, params_json,
@@ -64,6 +85,7 @@ class JobStore:
                 (job_id, kind, str(input_path), str(output_path),
                  json.dumps(params, separators=(",", ":")), now, now),
             )
+            db.commit()
         return self.get(job_id)
 
     def claim_next(self):
@@ -161,11 +183,17 @@ class JobStore:
             db.execute("BEGIN IMMEDIATE")
             cutoff = now - max(1, stale_after_seconds)
             rows = db.execute(
-                """SELECT id, input_path FROM jobs WHERE state='running'
+                """SELECT id, input_path, cancel_requested FROM jobs WHERE state='running'
                 AND (heartbeat_at IS NULL OR heartbeat_at < ?)""", (cutoff,)
             ).fetchall()
             for row in rows:
-                if Path(row["input_path"]).is_file():
+                if row["cancel_requested"]:
+                    db.execute(
+                        """UPDATE jobs SET state='cancelled', progress=0, updated_at=?,
+                        finished_at=?, heartbeat_at=NULL, cancel_requested=1 WHERE id=?""",
+                        (now, now, row["id"]),
+                    )
+                elif Path(row["input_path"]).is_file():
                     db.execute(
                         """UPDATE jobs SET state='queued', progress=0, started_at=NULL,
                         updated_at=?, heartbeat_at=NULL, cancel_requested=0 WHERE id=?""",
@@ -183,15 +211,28 @@ class JobStore:
         return {"requeued": recovered, "failed": failed}
 
     def requeue_after_shutdown(self, job_id):
-        """Release a job lease after a graceful worker shutdown."""
+        """Preserve cancellation intent; otherwise release the job lease."""
         now = time.time()
         with self._connect() as db:
-            db.execute(
-                """UPDATE jobs SET state='queued', progress=0, started_at=NULL,
-                updated_at=?, heartbeat_at=NULL, cancel_requested=0
-                WHERE id=? AND state='running'""",
-                (now, job_id),
-            )
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT cancel_requested FROM jobs WHERE id=? AND state='running'",
+                (job_id,),
+            ).fetchone()
+            if row is not None and row["cancel_requested"]:
+                db.execute(
+                    """UPDATE jobs SET state='cancelled', progress=0, updated_at=?,
+                    finished_at=?, heartbeat_at=NULL, cancel_requested=1
+                    WHERE id=? AND state='running'""",
+                    (now, now, job_id),
+                )
+            elif row is not None:
+                db.execute(
+                    """UPDATE jobs SET state='queued', progress=0, started_at=NULL,
+                    updated_at=?, heartbeat_at=NULL WHERE id=? AND state='running'""",
+                    (now, job_id),
+                )
+            db.commit()
         return self.get(job_id)
 
     def prune_expired(self, retention_seconds=86400):
