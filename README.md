@@ -34,3 +34,9 @@ The repository includes a Dockerfile and Render blueprint. Deploy the web servic
 
 ## Safety and privacy
 Only process videos that you own or have explicit permission to process. This project does not implement a YouTube download bypass. Keep credentials and API keys on the server, never in browser JavaScript or committed files. Free hosting can have sleep, compute, memory, and storage limits.
+
+
+## Connecting the Android web page to the API
+- If opening the app from the Render FastAPI service, leave the optional API address blank.
+- If opening the static GitHub Pages page, expand **Pengaturan koneksi**, enter the HTTPS URL of the deployed FastAPI service, and save. The backend CORS allowlist can be restricted with the `CORS_ORIGINS` environment variable (comma-separated origins); the default `*` is suitable only for this unauthenticated public demo endpoint.
+- The saved API address is stored locally in that browser on the Android device.
