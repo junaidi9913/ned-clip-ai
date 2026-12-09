@@ -107,11 +107,45 @@ async def create_clip(
                 target.write(chunk)
         if total == 0:
             raise HTTPException(400, "File video kosong.")
+        try:
+            subtitle_segments = json.loads(subtitles_json or "[]")
+        except json.JSONDecodeError as exc:
+            raise HTTPException(400, "Data subtitle tidak valid.") from exc
+        if not isinstance(subtitle_segments, list) or len(subtitle_segments) > 5000:
+            raise HTTPException(400, "Data subtitle tidak valid atau terlalu banyak.")
+        subtitle_path = Path(workdir) / "captions.srt"
+        subtitle_lines = []
+        def srt_time(seconds):
+            millis = max(0, int(round(seconds * 1000)))
+            hours, remainder = divmod(millis, 3600000)
+            minutes, remainder = divmod(remainder, 60000)
+            secs, millis = divmod(remainder, 1000)
+            return f"{hours:02}:{minutes:02}:{secs:02},{millis:03}"
+        index = 1
+        for item in subtitle_segments:
+            if not isinstance(item, dict):
+                continue
+            try:
+                seg_start, seg_end = float(item.get("start", 0)), float(item.get("end", 0))
+                caption = str(item.get("text", "")).replace("-->", "→").replace("\\n", " ").strip()
+            except (TypeError, ValueError):
+                continue
+            clip_start, clip_end = max(seg_start, start_seconds), min(seg_end, end_seconds)
+            if not caption or clip_end <= clip_start:
+                continue
+            subtitle_lines.extend([str(index), f"{srt_time(clip_start-start_seconds)} --> {srt_time(clip_end-start_seconds)}", caption[:300], ""])
+            index += 1
+        has_subtitles = bool(subtitle_lines)
+        if has_subtitles:
+            subtitle_path.write_text("\\n".join(subtitle_lines), encoding="utf-8")
+        video_filter = "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280"
+        if has_subtitles:
+            escaped = str(subtitle_path).replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
+            video_filter += f",subtitles='{escaped}':force_style='FontName=Arial,FontSize=18,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=100'"
         command = [
             "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
             "-ss", str(start_seconds), "-i", str(source_path), "-t", str(duration),
-            "-map", "0:v:0", "-map", "0:a?", "-vf",
-            "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280",
+            "-map", "0:v:0", "-map", "0:a?", "-vf", video_filter,
             "-c:v", "libx264", "-preset", "ultrafast", "-crf", "23",
             "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart",
             "-shortest", str(output_path),
