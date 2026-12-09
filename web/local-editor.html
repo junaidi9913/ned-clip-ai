@@ -58,6 +58,15 @@ function drawCaption(text,style){
  return canvas;
 }
 function canvasBlob(canvas){return new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('Gagal membuat gambar subtitle.')),'image/png'))}
+async function smokeTestOverlay(ff){
+ const base=document.createElement('canvas');base.width=16;base.height=16;const bctx=base.getContext('2d');bctx.fillStyle='#202020';bctx.fillRect(0,0,16,16);
+ const top=document.createElement('canvas');top.width=6;top.height=6;const tctx=top.getContext('2d');tctx.fillStyle='rgba(255,0,0,.8)';tctx.fillRect(0,0,6,6);
+ await ff.writeFile('smoke-base.png',new Uint8Array(await (await canvasBlob(base)).arrayBuffer()));
+ await ff.writeFile('smoke-top.png',new Uint8Array(await (await canvasBlob(top)).arrayBuffer()));
+ await ff.exec(['-loop','1','-i','smoke-base.png','-loop','1','-i','smoke-top.png','-filter_complex','[0:v][1:v]overlay=0:0','-frames:v','1','smoke-result.png']);
+ const result=await ff.readFile('smoke-result.png');if(!result||result.length<20)throw Error('Mesin FFmpeg di browser tidak dapat membuat overlay subtitle.');
+ for(const name of ['smoke-base.png','smoke-top.png','smoke-result.png']){try{await ff.deleteFile(name)}catch{}}
+}
 async function loadEngine(){say('Memuat mesin editing lokal FFmpeg...',4);const {FFmpeg}=await import('https://esm.sh/@ffmpeg/ffmpeg@0.12.10');const {toBlobURL}=await import('https://esm.sh/@ffmpeg/util@0.12.2');const ff=new FFmpeg();ff.on('log',({message})=>{if(message.includes('frame='))say('Sedang merender video di perangkat...',78)});await ff.load({coreURL:await toBlobURL('https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd/ffmpeg-core.js','text/javascript'),wasmURL:await toBlobURL('https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd/ffmpeg-core.wasm','application/wasm')});return ff}
 $('run').addEventListener('click',async()=>{
  if(!videoFile)return say('Pilih file video terlebih dahulu.');
@@ -71,7 +80,7 @@ $('run').addEventListener('click',async()=>{
   say('Memuat model Whisper multilingual. Unduhan pertama dapat memerlukan waktu...',6);
   const {pipeline,env}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.2');env.allowLocalModels=false;env.useBrowserCache=true;
   transcriber=await pipeline('automatic-speech-recognition','onnx-community/whisper-tiny',{dtype:'q8'});
-  ff=await loadEngine();const ext=(videoFile.name.split('.').pop()||'mp4').toLowerCase().replace(/[^a-z0-9]/g,'');inputName='input.'+ext;
+  ff=await loadEngine();say('Memeriksa dukungan overlay pada mesin FFmpeg perangkat...',18);await smokeTestOverlay(ff);const ext=(videoFile.name.split('.').pop()||'mp4').toLowerCase().replace(/[^a-z0-9]/g,'');inputName='input.'+ext;
   say('Membaca file dan mengekstrak audio...',22);await ff.writeFile(inputName,new Uint8Array(await videoFile.arrayBuffer()));
   await ff.exec(['-i',inputName,'-vn','-ac','1','-ar','16000','-f','wav','voice.wav']);
   say('AI sedang mentranskripsi ucapan dan mencari momen terbaik...',40);
