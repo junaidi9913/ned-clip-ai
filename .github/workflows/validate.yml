@@ -1,12 +1,15 @@
 name: Validate NED Clip AI
 
 on:
-  pull_request:
   push:
-    branches: [main]
+    branches: [main, feat/youtube-link-first-mvp]
 
 permissions:
   contents: read
+
+concurrency:
+  group: ned-clip-ai-validation-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   validate:
