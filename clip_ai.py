@@ -47,7 +47,7 @@ def rank_clip_candidates(segments, target_seconds=35, max_candidates=5):
         end = _valid_number(item.get("end", 0))
         if start is None or end is None or start < 0 or end <= start:
             continue
-        text = re.sub(r"\\s+", " ", str(item.get("text", ""))).strip()
+        text = re.sub(r"\s+", " ", str(item.get("text", ""))).strip()
         if text:
             clean.append({"start": start, "end": end, "text": text})
 
@@ -67,7 +67,7 @@ def rank_clip_candidates(segments, target_seconds=35, max_candidates=5):
         if end - start < min(12, target_seconds * 0.45):
             continue
         transcript = " ".join(item["text"] for item in window)
-        words = re.findall(r"\\w+", transcript.lower())
+        words = re.findall(r"\w+", transcript.lower())
         if len(words) < 12:
             continue
 
