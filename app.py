@@ -33,7 +33,7 @@ def score_text(text, priorities):
 
 @app.post("/api/analyze")
 async def analyze(youtube_url:str=Form(...), video:UploadFile=File(...), language:str=Form("id"), max_clips:int=Form(10), duration:str=Form("30,60"), priorities:str=Form("[]")):
-    if not re.match(r"^https?://(www\\.)?(youtube\\.com|youtu\\.be)/",youtube_url): raise HTTPException(400,"Tautan YouTube tidak valid.")
+    if not re.match(r"^https?://(www\.)?(youtube\.com|youtu\.be)/",youtube_url): raise HTTPException(400,"Tautan YouTube tidak valid.")
     if not video.filename.lower().endswith((".mp4",".mov",".mkv",".webm",".m4v")): raise HTTPException(400,"Format video belum didukung.")
     try: lo,hi=[int(x) for x in duration.split(",")]
     except: raise HTTPException(400,"Rentang durasi tidak valid.")
@@ -73,7 +73,7 @@ async def analyze(youtube_url:str=Form(...), video:UploadFile=File(...), languag
             def stamp(v):
                 ms=int(v*1000); h=ms//3600000; m=(ms%3600000)//60000; sec=(ms%60000)//1000; milli=ms%1000
                 return f"{h:02}:{m:02}:{sec:02},{milli:03}"
-            srt.write_text(f"1\\n{stamp(0)} --> {stamp(end-start)}\\n{txt}\\n",encoding="utf-8")
+            srt.write_text(f"1\n{stamp(0)} --> {stamp(end-start)}\n{txt}\n",encoding="utf-8")
             ffmpeg(["-ss",str(start),"-i",str(src),"-t",str(end-start),"-vf",f"scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,subtitles={srt.as_posix()}:force_style='FontSize=18,Outline=2,Alignment=2'","-c:v","libx264","-preset","veryfast","-c:a","aac","-movflags","+faststart",str(dest)])
             result.append({"title":txt[:100],"start":f"{start:.1f}s","end":f"{end:.1f}s","url":f"/static/clips/{name}"})
         return {"message":f"Selesai: {len(result)} klip dibuat. Pemilihan momen memakai skor transkrip dan kata kunci; periksa hasilnya sebelum dipublikasikan.","clips":result}
