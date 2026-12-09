@@ -26,6 +26,17 @@ The interface deliberately labels these as upcoming pipeline stages. A YouTube U
 4. Copy the deployed Worker HTTPS URL into **Pengaturan koneksi** in the app. For production, set `ALLOWED_ORIGINS` in the Worker to the exact Cloudflare Pages origin.
 5. Static Pages requests are free; Worker API usage is subject to the Free plan's daily request and CPU quotas. This API only inspects public metadata; it does not analyze or render video.
 
+## Automatic Cloudflare Worker deployment
+
+The repository includes a GitHub Actions workflow at `.github/workflows/deploy-worker.yml`. It deploys the Worker when Worker code or Wrangler configuration changes on `feat/youtube-link-first-mvp`, and it can also be started manually from the GitHub Actions tab.
+
+Before deployment can run, add these two repository Actions secrets in **Settings → Secrets and variables → Actions → New repository secret**:
+
+- `CLOUDFLARE_API_TOKEN`: a Cloudflare API token created for deploying Workers (use Cloudflare's **Edit Cloudflare Workers** token template and keep the token private).
+- `CLOUDFLARE_ACCOUNT_ID`: the Cloudflare account ID for the account where the Worker should be deployed.
+
+Do not paste either value into chat, source files, or commit history. The workflow does not deploy until these secrets exist. After adding them, open **Actions → Deploy NED Clip AI Worker → Run workflow** to start the first deployment. A successful run will publish the Worker using the name in `wrangler.toml` (currently `ned-clip-ai-api`). The GitHub Pages/Cloudflare Pages site is a separate deployment and must be connected/configured in Cloudflare Pages.
+
 ## Run locally
 Use Python 3.11 and install dependencies:
 
