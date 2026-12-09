@@ -150,11 +150,12 @@ async def _execute_render_job(job):
         "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart",
         job["output_path"],
     ]
-    process = await asyncio.create_subprocess_exec(
-        *command, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL
-    )
-    _ACTIVE_JOB_PROCESSES[job["id"]] = process
+    process = None
     try:
+        process = await asyncio.create_subprocess_exec(
+            *command, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL
+        )
+        _ACTIVE_JOB_PROCESSES[job["id"]] = process
         while True:
             if JOB_STORE.cancel_requested(job["id"]):
                 try:
@@ -188,7 +189,7 @@ async def _execute_render_job(job):
         else:
             JOB_STORE.finish(job["id"], "failed", "RENDER_FAILED")
     except asyncio.CancelledError:
-        if process.returncode is None:
+        if process is not None and process.returncode is None:
             try:
                 process.terminate()
             except ProcessLookupError:
@@ -201,7 +202,7 @@ async def _execute_render_job(job):
         JOB_STORE.requeue_after_shutdown(job["id"])
         raise
     except Exception:
-        if process.returncode is None:
+        if process is not None and process.returncode is None:
             process.kill()
             await process.wait()
         JOB_STORE.finish(job["id"], "failed", "WORKER_ERROR")
