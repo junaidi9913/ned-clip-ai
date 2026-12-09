@@ -44,6 +44,8 @@ jobs:
           PY
           node --check /tmp/ned-clip-ai.js
           node --check /tmp/ned-local-editor.js
+          node --input-type=module --check < web/visual-director.js
+          test -s web/visual-director.js
           node --input-type=module --check < web/vendor/ffmpeg-worker.js
           node --input-type=module --check < web/vendor/ffmpeg-const.js
           node --input-type=module --check < web/vendor/ffmpeg-errors.js
