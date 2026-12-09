@@ -9,7 +9,7 @@ This branch provides YouTube public-metadata inspection and a first authorized-f
 - Validates HTTPS YouTube watch, Shorts, embed, and youtu.be links.
 - Reads public title, channel name, and thumbnail through YouTube oEmbed.
 - Accepts a user-supplied video file (MP4, MOV, M4V, WEBM, MKV) after an explicit rights confirmation.
-- Cuts a user-selected time range (maximum 180 seconds) and renders a vertical 9:16 MP4 using FFmpeg.
+- Transcribes authorized uploads and suggests timestamp windows with faster-whisper.\n- Cuts a user-selected time range (maximum 180 seconds) and renders a vertical 9:16 MP4 using FFmpeg.
 - The browser exposes an MP4 download link for saving to an Android device.
 
 ### Not implemented yet
@@ -27,7 +27,7 @@ The video-rendering endpoint requires a server with FFmpeg installed. The Docker
 ## Local run
 Use Python 3.11 and install dependencies:
 ```bash
-pip install -r requirements.txt
+pip install -r requirements.txt  # includes faster-whisper; first model run downloads the tiny model
 uvicorn app:app --host 0.0.0.0 --port 10000
 ```
 Open `http://localhost:10000`.
