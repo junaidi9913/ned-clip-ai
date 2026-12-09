@@ -73,7 +73,7 @@ Integrate experimental work only after its dependencies, memory profile, browser
 - Export MP4 plus a metadata file.
 
 ### Phase 5 — Device and production validation
-- Test on real Android Chrome devices at low, medium, and high memory budgets.
+- Test on real Android Chrome devices at low, medium, and high memory budgets; a mobile viewport CI check is not a substitute.
 - Test short and long media, no-speech audio, noisy audio, portrait/landscape input, corrupt uploads, and interrupted jobs.
 - Measure processing time, peak memory, output quality, and failure rate.
 - Document hosting limits and a local-only operating mode.
@@ -90,18 +90,30 @@ The API now has conservative, process-local admission controls:
 
 These controls are intentionally per process. They are not a durable queue and do not coordinate multiple Uvicorn workers or multiple containers. Do not scale the API horizontally until a shared job broker and shared resource accounting are implemented.
 
-## Job lifecycle implementation plan
+## Job lifecycle implementation status
 
-The durable job lifecycle remains outstanding and is the next architectural milestone:
-1. Introduce a persistent job record with a generated ID, owner/session access token, state, progress, timestamps, attempt count, and safe error code.
-2. Use a shared queue (Redis-backed worker queue or equivalent managed queue) rather than in-memory tasks for production.
-3. Split upload acceptance from execution: persist authorized source media, enqueue, and return the job ID immediately.
-4. Expose authenticated status/progress polling and cancellation. Cancellation must terminate the actual FFmpeg process; do not merely cancel the HTTP coroutine while a native subprocess continues.
-5. Make retries bounded and idempotent, with cleanup/retention policies for source, intermediate, and output files.
-6. Recover queued/running jobs after worker restart and mark unrecoverable jobs failed with an actionable reason.
-7. Add integration tests for queue saturation, duplicate requests, cancellation, worker restart, disk pressure, and output retention.
+The single-host persistent render queue is now implemented in this branch:
+- SQLite job records persist IDs, parameters, paths, state, progress, timestamps, and safe error codes.
+- The queue atomically claims one render at a time across API processes sharing the same local SQLite file.
+- `POST /api/jobs/render` accepts an authorized upload and returns a job ID.
+- `GET /api/jobs/{id}` reports state and FFmpeg output-time progress.
+- `POST /api/jobs/{id}/cancel` requests cancellation and terminates the active FFmpeg process.
+- `GET /api/jobs/{id}/download` returns the completed MP4.
+- Worker heartbeats allow stale running jobs to be recovered after an unclean restart; graceful shutdown requeues the active job.
+- Terminal jobs and their media are pruned after 24 hours by default.
+- The main mobile web page polls job state, shows progress, supports cancellation, and restores the last job ID after page reload.
 
-A lightweight in-memory queue may be used only for local development and must be labeled non-durable. The production API must not claim crash recovery until the shared queue and restart tests exist.
+## Remaining job lifecycle work
+
+- Add user authentication and bind job IDs to an authenticated owner. Current random job IDs act as private capability tokens; anyone who obtains one can inspect, cancel, or download that job.
+- Move to PostgreSQL/Redis plus shared object storage before deploying across multiple hosts. SQLite is for one host with a persistent local volume.
+- Add idempotency keys, bounded retries, queue saturation policy, richer stage progress, and operational metrics.
+- Move transcription/analysis into the same durable job lifecycle; currently the new queue covers rendering only.
+- Expose subtitle burn-in and caption style options in the queued render API. The new queue currently renders a vertical crop without embedded subtitles; the older synchronous endpoint remains separate.
+- Test abrupt server termination and restart in the target hosting environment with the persistent disk attached.
+- Complete physical Android testing; Chromium viewport emulation is only an automated layout smoke test.
+
+A production deployment must mount a writable persistent volume at `/app/data`. Without persistent storage, database and media files can disappear when a container is replaced. See `docs/PERSISTENT_JOBS.md`.
 
 ## Current known limitations
 
