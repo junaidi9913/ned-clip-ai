@@ -78,6 +78,7 @@ async def create_clip(
     start_seconds: float = Form(...),
     end_seconds: float = Form(...),
     rights_confirmed: bool = Form(...),
+    subtitles_json: str = Form("[]"),
 ):
     """Render a short vertical MP4 from a user-supplied, authorized video file."""
     if not rights_confirmed:
