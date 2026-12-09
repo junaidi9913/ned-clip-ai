@@ -112,7 +112,18 @@ $('run').addEventListener('click',async()=>{
  $('run').disabled=true;$('resultCard').classList.add('hidden');if(resultUrl)URL.revokeObjectURL(resultUrl);
  let ff=null,captionNames=[],inputName='input.mp4';
  try{
-  say('Membaca durasi video...',2);const meta=document.createElement('video');meta.preload='metadata';meta.src=videoUrl;await new Promise((resolve,reject)=>{meta.onloadedmetadata=resolve;meta.onerror=()=>reject(Error('Format video tidak dapat dibaca browser.'))});
+  say('Membaca durasi video...',2);const meta=$('sourcePreview');
+  if(!meta||!meta.src)throw Error('Pratinjau video belum siap. Pilih ulang file video.');
+  if(meta.readyState<1){
+   await new Promise((resolve,reject)=>{
+    let settled=false;const cleanup=()=>{meta.removeEventListener('loadedmetadata',ok);meta.removeEventListener('error',fail);clearTimeout(timer)};
+    const finish=(fn,value)=>{if(settled)return;settled=true;cleanup();fn(value)};
+    const ok=()=>finish(resolve);const fail=()=>finish(reject,Error('Browser gagal membaca metadata video. Coba ekspor ulang ke MP4 H.264 + AAC.'));
+    const timer=setTimeout(()=>finish(reject,Error('Pembacaan metadata video melewati 15 detik. Pastikan video dapat diputar penuh di pratinjau, lalu coba lagi.')),15000);
+    meta.addEventListener('loadedmetadata',ok);meta.addEventListener('error',fail);
+    if(meta.readyState>=1)ok();
+   });
+  }
   const duration=meta.duration;if(!Number.isFinite(duration)||duration<4)throw Error('Durasi video tidak valid atau terlalu pendek.');if(duration>600)throw Error('Untuk beta Android, durasi sumber maksimal 10 menit.');
   say('Menyiapkan mesin editing lokal. Unduhan pertama dapat memerlukan waktu...',6);
   ff=await loadEngine();say('Memeriksa dukungan overlay pada mesin FFmpeg perangkat...',18);await smokeTestOverlay(ff);const ext=(videoFile.name.split('.').pop()||'mp4').toLowerCase().replace(/[^a-z0-9]/g,'');inputName='input.'+ext;
