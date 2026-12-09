@@ -13,7 +13,7 @@
 - Calls the fixed YouTube oEmbed endpoint for public title, channel name, and thumbnail metadata.
 - Does not download video, bypass restrictions, retrieve private captions, or create MP4.
 - Replaces the misleading microphone/upload-oriented home screen with a link-first Android UI.
-- The existing upload-based `/api/analyze` route is left intact for later refactoring; it is not presented as the final product flow.
+- The old upload-based analysis route has been removed from this link-first lightweight MVP.
 
 ## Next engineering stages
 1. Authorized transcript acquisition: determine an official/permission-based source for captions or transcript. YouTube Data API metadata alone is not a general transcript endpoint.
@@ -21,7 +21,9 @@
 3. Authorized media source: define a compliant path for original media bytes. A YouTube URL by itself does not guarantee that the application can obtain an editable source file.
 4. Rendering: use server-side FFmpeg to create vertical 9:16 MP4 with synchronized word-level captions and selectable subtitle themes.
 5. Job management: persistent job status, progress polling, retention limits, and cleanup suitable for mobile use.
-6. Deployment and validation: deploy API separately from static UI; test on Android Chrome with short authorized sample media.
+6. Free deployment: host static UI on Cloudflare Pages and only lightweight API routes on Cloudflare Workers. Do not attempt long-running video rendering inside Workers free CPU limits.
+7. Drive output: implement Google OAuth with the narrowest practical Drive scope, then use resumable Drive uploads for generated MP4s. The user must authorize the app; Drive is storage, not compute.
+8. Validation: deploy from the user's Cloudflare account after explicit account-side setup, then test on Android Chrome with authorized sample media.
 
 ## Security and reliability
 - The backend only requests metadata from a fixed YouTube oEmbed URL, not arbitrary user-supplied URLs.
