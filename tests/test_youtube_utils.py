@@ -147,3 +147,17 @@ class AuthorizedClipApiTests(unittest.TestCase):
             data={"start_seconds": "0", "end_seconds": "10", "rights_confirmed": "true"},
         )
         self.assertEqual(response.status_code, 415)
+
+
+class ClipCandidateRankingTests(unittest.TestCase):
+    def test_returns_candidate_for_substantial_transcript(self):
+        from clip_ai import rank_clip_candidates
+        phrase = "Ternyata ini rahasia yang sangat mengejutkan dan lucu sekali "
+        segments = [{"start": i*4, "end": i*4+3.5, "text": phrase*2} for i in range(6)]
+        candidates = rank_clip_candidates(segments)
+        self.assertTrue(candidates)
+        self.assertGreaterEqual(candidates[0]["score"], 0)
+        self.assertLessEqual(candidates[0]["score"], 100)
+    def test_empty_transcript_returns_no_candidates(self):
+        from clip_ai import rank_clip_candidates
+        self.assertEqual(rank_clip_candidates([]), [])
