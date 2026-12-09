@@ -20,3 +20,34 @@ test("rejects lookalike domains and unsafe URL forms", () => {
     "https://youtu.be/invalid"
   ]) assert.throws(() => parseYouTubeUrl(link));
 });
+
+
+import worker from "../worker/index.js";
+
+test("health endpoint responds without a backend server", async () => {
+  const response = await worker.fetch(new Request("https://ned-clip-ai-api.test/health"), {});
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).status, "ok");
+});
+
+test("metadata endpoint uses public oEmbed and returns title", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    title: "Permitted sample",
+    author_name: "Sample Channel",
+    thumbnail_url: "https://i.ytimg.com/vi/AbCdEf123_-/hqdefault.jpg"
+  }), { status: 200, headers: { "content-type": "application/json" } });
+  try {
+    const form = new FormData();
+    form.set("youtube_url", "https://youtu.be/AbCdEf123_-");
+    const response = await worker.fetch(new Request("https://ned-clip-ai-api.test/api/inspect-youtube", {
+      method: "POST", body: form
+    }), {});
+    assert.equal(response.status, 200);
+    const payload = await response.json();
+    assert.equal(payload.title, "Permitted sample");
+    assert.equal(payload.video_id, "AbCdEf123_-");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
