@@ -2,12 +2,15 @@ import os, re, json, uuid, subprocess
 from pathlib import Path
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.staticfiles import StaticFiles
+from fastapi.middleware.cors import CORSMiddleware
 from faster_whisper import WhisperModel
 
 ROOT=Path(__file__).parent
 TMP=ROOT/"tmp"; OUT=ROOT/"static"/"clips"
 TMP.mkdir(exist_ok=True); OUT.mkdir(parents=True,exist_ok=True)
 app=FastAPI(title="NED CLIP AI")
+allowed_origins=[x.strip() for x in os.getenv("CORS_ORIGINS","https://junaidi9913.github.io,http://localhost:8000,http://127.0.0.1:8000").split(",") if x.strip()]
+app.add_middleware(CORSMiddleware,allow_origins=allowed_origins,allow_methods=["GET","POST"],allow_headers=["*"])
 app.mount("/static",StaticFiles(directory=ROOT/"static"),name="static")
 
 @app.get("/health")
@@ -32,8 +35,7 @@ def score_text(text, priorities):
     return score
 
 @app.post("/api/analyze")
-async def analyze(youtube_url:str=Form(...), video:UploadFile=File(...), language:str=Form("id"), max_clips:int=Form(10), duration:str=Form("30,60"), priorities:str=Form("[]")):
-    if not re.match(r"^https?://(www\.)?(youtube\.com|youtu\.be)/",youtube_url): raise HTTPException(400,"Tautan YouTube tidak valid.")
+async def analyze(video:UploadFile=File(...), language:str=Form("id"), max_clips:int=Form(10), duration:str=Form("30,60"), priorities:str=Form("[]")):
     if not video.filename.lower().endswith((".mp4",".mov",".mkv",".webm",".m4v")): raise HTTPException(400,"Format video belum didukung.")
     try: lo,hi=[int(x) for x in duration.split(",")]
     except: raise HTTPException(400,"Rentang durasi tidak valid.")
