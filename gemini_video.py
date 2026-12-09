@@ -23,7 +23,7 @@ def analyze_video_with_gemini(video_path: str, mime_type: str = "video/mp4") -> 
     try:
         uploaded = client.files.upload(
             file=str(Path(video_path)),
-            config={"mime_type": mime_type},
+            config=types.UploadFileConfig(mime_type=mime_type),
         )
         deadline = time.monotonic() + int(os.getenv("GEMINI_FILE_TIMEOUT_SECONDS", "240"))
         while getattr(uploaded, "state", None) and uploaded.state.name == "PROCESSING":
