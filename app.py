@@ -1,5 +1,6 @@
 """NED Clip AI API — metadata inspection and authorized-file clip rendering MVP."""
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -100,7 +101,12 @@ async def create_clip(
     suffix = Path(video.filename or "").suffix.lower()
     if suffix not in ALLOWED_SUFFIXES or (video.content_type and video.content_type not in ALLOWED_VIDEO_TYPES):
         raise HTTPException(415, "Format video tidak didukung. Gunakan MP4, MOV, M4V, WEBM, atau MKV.")
-    if start_seconds < 0 or end_seconds <= start_seconds:
+    if (
+        not math.isfinite(start_seconds)
+        or not math.isfinite(end_seconds)
+        or start_seconds < 0
+        or end_seconds <= start_seconds
+    ):
         raise HTTPException(400, "Waktu awal dan akhir klip tidak valid.")
     duration = end_seconds - start_seconds
     if duration > MAX_CLIP_SECONDS:
@@ -146,6 +152,8 @@ async def create_clip(
                 caption = str(item.get("text", "")).replace("-->", "→").replace("\r", " ").replace("\n", " ").strip()
             except (TypeError, ValueError):
                 continue
+            if not math.isfinite(seg_start) or not math.isfinite(seg_end):
+                continue
             clip_start, clip_end = max(seg_start, start_seconds), min(seg_end, end_seconds)
             if not caption or clip_end <= clip_start:
                 continue
@@ -164,7 +172,7 @@ async def create_clip(
             "-map", "0:v:0", "-map", "0:a?", "-vf", video_filter,
             "-c:v", "libx264", "-preset", "ultrafast", "-crf", "23",
             "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart",
-            "-shortest", str(output_path),
+            str(output_path),
         ]
         result = await run_in_threadpool(subprocess.run, command, capture_output=True, text=True, timeout=240)
         if result.returncode != 0 or not output_path.exists() or output_path.stat().st_size == 0:
@@ -204,13 +212,24 @@ async def analyze_video(video: UploadFile = File(...), rights_confirmed: bool = 
         with source_path.open("wb") as target:
             while True:
                 chunk = await video.read(1024 * 1024)
-                if not chunk: break
+                if not chunk:
+                    break
                 total += len(chunk)
-                if total > MAX_UPLOAD_BYTES: raise HTTPException(413, "Ukuran video maksimal 500 MB.")
+                if total > MAX_UPLOAD_BYTES:
+                    raise HTTPException(413, "Ukuran video maksimal 500 MB.")
                 target.write(chunk)
-        if total == 0: raise HTTPException(400, "File video kosong.")
-        extract = await run_in_threadpool(subprocess.run, ["ffmpeg","-hide_banner","-loglevel","error","-y","-i",str(source_path),"-vn","-ac","1","-ar","16000",str(audio_path)], capture_output=True, text=True, timeout=240)
-        if extract.returncode != 0 or not audio_path.exists(): raise HTTPException(422, "Audio video tidak dapat dibaca.")
+        if total == 0:
+            raise HTTPException(400, "File video kosong.")
+        extract_command = [
+            "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+            "-i", str(source_path), "-vn", "-ac", "1", "-ar", "16000",
+            str(audio_path),
+        ]
+        extract = await run_in_threadpool(
+            subprocess.run, extract_command, capture_output=True, text=True, timeout=240
+        )
+        if extract.returncode != 0 or not audio_path.exists():
+            raise HTTPException(422, "Audio video tidak dapat dibaca.")
         segments, language = await run_in_threadpool(_transcribe_audio, str(audio_path), os.getenv("WHISPER_MODEL", "tiny"))
         if not segments:
             raise HTTPException(422, "Ucapan tidak terdeteksi. Pastikan video memiliki audio yang jelas.")
