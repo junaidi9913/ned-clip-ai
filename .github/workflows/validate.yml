@@ -33,13 +33,15 @@ jobs:
           python - <<'PY'
           import re
           from pathlib import Path
-          html = Path("web/index.html").read_text(encoding="utf-8")
-          scripts = re.findall(r"<script(?:\\s+type=\"module\")?>(.*?)</script>", html, flags=re.S)
-          if not scripts:
-              raise SystemExit("No inline JavaScript block found")
-          Path("/tmp/ned-clip-ai.js").write_text("\n".join(scripts), encoding="utf-8")
+          for source, target in [("web/index.html", "/tmp/ned-clip-ai.js"), ("web/local-editor.html", "/tmp/ned-local-editor.js")]:
+              html = Path(source).read_text(encoding="utf-8")
+              scripts = re.findall(r'<script(?:\s+type="module")?>(.*?)</script>', html, flags=re.S)
+              if not scripts:
+                  raise SystemExit(f"No JavaScript block found in {source}")
+              Path(target).write_text("\n".join(scripts), encoding="utf-8")
           PY
-          node --check /tmp/ned-clip-ai.js\n          node --check /tmp/ned-local-editor.js
+          node --check /tmp/ned-clip-ai.js
+          node --check /tmp/ned-local-editor.js
       - name: Test API and clip ranking
         run: python -m unittest discover -s tests -v
       - name: Build backend Docker image
