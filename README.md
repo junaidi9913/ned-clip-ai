@@ -13,7 +13,7 @@ A mobile-first web app for finding candidate moments in an authorized video file
 ## Important limitations
 - A YouTube link is used for metadata inspection only. The app does not download video bytes from YouTube.
 - The original/authorized video file must be uploaded separately.
-- Moment suggestions are transcript heuristics. The app does not yet understand the visual scene, identify jokes from images, or predict virality.
+- The browser beta has an optional on-device visual analysis path using Transformers.js zero-shot image classification (CLIP) on sampled video frames. It scores visual context labels and combines the selected visual window with speech timestamps; this is frame-level classification, not full temporal video understanding, emotion recognition, or a guarantee of virality.
 - Subtitle rendering is basic synchronized text, not animated word-by-word karaoke captions.
 - The user must select the suggested moment; fully automatic multi-clip batch export is not implemented.
 
@@ -47,8 +47,8 @@ The GitHub Actions validation workflow installs FFmpeg and creates a short synth
 
 ## Local AI Auto Editor (beta)
 
-A no-backend browser prototype is available at [web/local-editor.html](web/local-editor.html). It uses FFmpeg.wasm for local media processing and Transformers.js with Whisper for local speech transcription, then automatically chooses one transcript-based segment, creates styled phrase subtitle overlays in the browser, and exports a vertical MP4. Open the static site over HTTPS in a modern Chromium browser on Android.
+A no-backend browser prototype is available at [web/local-editor.html](web/local-editor.html). It uses FFmpeg.wasm for local media processing, Transformers.js with Whisper for local speech transcription, and an optional CLIP zero-shot image classifier to analyze sampled frames locally. The visual path combines a visually relevant time window with speech timestamps, creates styled phrase subtitle overlays, and exports a vertical MP4. Open the static site over HTTPS in a modern Chromium browser on Android.
 
 The editor disposes the Whisper model after transcription to reduce memory pressure during rendering. Its service worker uses a versioned cache so a new deployment does not keep serving an older editor file.
 
-This is an early prototype, not the production-ready editor yet. Initial package/model downloads require internet; large models and video processing may exceed mobile memory. Moment selection is transcript-based (not visual understanding), and context-aware SFX/music, scene-driven zoom, silence removal, and multi-clip montage are not implemented. See [docs/LOCAL_AI_EDITOR.md](docs/LOCAL_AI_EDITOR.md).
+This is an early prototype, not the production-ready editor yet. Initial package/model downloads require internet; large models and video processing may exceed mobile memory. Visual analysis samples frames at intervals and is not equivalent to full video-language reasoning; context-aware SFX/music, face/emotion analysis, scene-driven zoom, silence removal, and multi-clip montage are not implemented. The CLIP model may require a large first download and can exceed Android memory or CPU limits. See [docs/LOCAL_AI_EDITOR.md](docs/LOCAL_AI_EDITOR.md).
