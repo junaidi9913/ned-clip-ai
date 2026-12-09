@@ -12,7 +12,10 @@
 <label for="videoFile">Pilih file video</label><input class="field" id="videoFile" type="file" accept="video/mp4,video/quicktime,video/webm,video/x-matroska,.mp4,.mov,.m4v,.webm,.mkv">
 <div class="features"><div><label for="clipStart">Mulai (detik)</label><input class="field" id="clipStart" type="number" min="0" step="0.1" value="0"></div><div><label for="clipEnd">Akhir (detik)</label><input class="field" id="clipEnd" type="number" min="0.1" step="0.1" value="30"></div></div>
 <label style="display:flex;align-items:flex-start;gap:9px;font-weight:500"><input id="rights" type="checkbox" style="margin-top:4px"><span>Saya memiliki video ini atau izin dari pemilik untuk memotong dan memprosesnya.</span></label>
-<button class="btn" id="analyze">ANALISIS AUDIO & CARI MOMEN (WHISPER)</button><div class="status" id="analysisStatus" role="status" aria-live="polite">AI mentranskripsi audio dan memberi saran berdasarkan pola teks. Skor bukan jaminan viral.</div><div id="candidates"></div><button class="btn" id="render">BUAT KLIP MP4 9:16</button><div class="status" id="renderStatus" role="status" aria-live="polite">Maksimal file 500 MB dan durasi klip 180 detik.</div><a class="download" id="download" hidden>UNDUH MP4 KE HP</a>
+<button class="btn" id="analyze">ANALISIS AUDIO & CARI MOMEN (WHISPER)</button><div class="status" id="analysisStatus" role="status" aria-live="polite">AI mentranskripsi audio dan memberi saran berdasarkan pola teks. Skor bukan jaminan viral.</div><div id="candidates"></div><button class="btn" id="render">BUAT KLIP MP4 9:16</button>
+<button class="btn" id="cancelRender" type="button" disabled style="background:#8b3448">BATALKAN PROSES</button>
+<div class="progress" style="height:9px;background:#302741;border-radius:20px;overflow:hidden;margin-top:12px"><div id="jobProgress" style="height:100%;width:0;background:linear-gradient(90deg,#8650f4,#13bcd9);transition:width .2s"></div></div>
+<div class="status" id="renderStatus" role="status" aria-live="polite">Maksimal file 500 MB dan durasi klip 180 detik. Proses tersimpan di antrean server.</div><a class="download" id="download" hidden>UNDUH MP4 KE HP</a>
 </section>
 <section class="card"><b>Fitur yang tersedia</b><div class="features"><div class="feature"><b>01 · Transkripsi Audio</b>Mengubah percakapan dalam video menjadi teks.</div><div class="feature"><b>02 · Saran Timestamp</b>Memilih potongan berdasarkan pola teks, bukan jaminan viral.</div><div class="feature"><b>03 · Subtitle Otomatis</b>Membakar teks transkrip yang tersinkron ke video.</div><div class="feature"><b>04 · Ekspor MP4</b>Video vertikal 9:16 yang bisa diunduh ke HP.</div></div><p class="hint">Analisis hanya memakai transkrip audio; belum memahami isi visual video.</p></section>
 <details class="card"><summary style="font-weight:700;cursor:pointer">Pengaturan koneksi</summary><label for="apiBase">Alamat API server</label><input class="field" id="apiBase" type="url" inputmode="url" placeholder="Kosongkan jika halaman dan API satu server"><p class="hint">Jika aplikasi dibuka dari Cloudflare Pages, masukkan URL API yang mendukung pemrosesan video. Halaman statis membutuhkan alamat backend FastAPI untuk analisis dan rendering.</p><button class="btn" id="saveApi" type="button">SIMPAN KONEKSI</button><div class="hint" id="apiSaved"></div></details>
@@ -47,6 +50,53 @@ $('analyze').addEventListener('click',async()=>{
  }catch(error){$('analysisStatus').textContent='Belum berhasil: '+error.message}
  finally{$('analyze').disabled=false}
 });
-$('render').addEventListener('click',async()=>{const file=$('videoFile').files[0];const start=Number($('clipStart').value),end=Number($('clipEnd').value);if(!file){$('renderStatus').textContent='Pilih file video terlebih dahulu.';return}if(!$('rights').checked){$('renderStatus').textContent='Konfirmasikan izin pemrosesan video terlebih dahulu.';return}if(!Number.isFinite(start)||!Number.isFinite(end)||start<0||end<=start||end-start>180){$('renderStatus').textContent='Rentang waktu tidak valid. Durasi maksimal 180 detik.';return}if(file.size>500*1024*1024){$('renderStatus').textContent='Ukuran file maksimal 500 MB.';return}
-$('render').disabled=true;$('download').hidden=true;$('renderStatus').textContent='Mengunggah dan merender video. Jangan tutup halaman...';try{const body=new FormData();body.append('video',file);body.append('start_seconds',String(start));body.append('end_seconds',String(end));body.append('rights_confirmed','true');body.append('subtitles_json',JSON.stringify(analyzedSegments));const response=await fetch(normalizeApiBase()+'/api/create-clip',{method:'POST',body});if(!response.ok){let msg='Rendering gagal.';try{const data=await response.json();msg=data.detail||msg}catch{}throw new Error(msg)}const blob=await response.blob();const objectUrl=URL.createObjectURL(blob);$('download').href=objectUrl;$('download').download='NED-Clip-AI.mp4';$('download').hidden=false;$('renderStatus').textContent='Klip selesai dibuat. Tekan tombol unduh untuk menyimpan MP4 ke HP.'}catch(error){$('renderStatus').textContent='Belum berhasil: '+error.message}finally{$('render').disabled=false}});
+let activeJobId=localStorage.getItem('nedClipActiveJob')||null;
+let cancelRequested=false;
+const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+async function monitorJob(jobId){
+ cancelRequested=false;$('cancelRender').disabled=false;
+ while(true){
+  const response=await fetch(normalizeApiBase()+'/api/jobs/'+encodeURIComponent(jobId));
+  const payload=await response.json();if(!response.ok)throw new Error(payload.detail||'Status pekerjaan tidak dapat dibaca.');
+  const job=payload.job;$('jobProgress').style.width=job.progress+'%';
+  if(job.state==='queued')$('renderStatus').textContent='Menunggu giliran di antrean server...';
+  else if(job.state==='running')$('renderStatus').textContent='Sedang merender MP4 di server: '+job.progress+'%. Kamu boleh menunggu atau membatalkan proses.';
+  else if(job.state==='succeeded'){
+   $('jobProgress').style.width='100%';$('renderStatus').textContent='Selesai! MP4 siap diunduh ke HP.';
+   $('download').href=normalizeApiBase()+job.download_url;$('download').download='NED-Clip-AI.mp4';$('download').hidden=false;
+   localStorage.removeItem('nedClipActiveJob');activeJobId=null;return;
+  }else if(job.state==='cancelled'){
+   $('renderStatus').textContent='Pekerjaan berhasil dibatalkan.';localStorage.removeItem('nedClipActiveJob');activeJobId=null;return;
+  }else if(job.state==='failed'){
+   localStorage.removeItem('nedClipActiveJob');activeJobId=null;throw new Error('Rendering gagal ('+(job.error_code||'UNKNOWN')+'). Coba file atau rentang waktu lain.');
+  }
+  await wait(1100);
+ }
+}
+$('cancelRender').addEventListener('click',async()=>{
+ if(!activeJobId)return;
+ $('cancelRender').disabled=true;$('renderStatus').textContent='Mengirim permintaan pembatalan...';
+ try{const response=await fetch(normalizeApiBase()+'/api/jobs/'+encodeURIComponent(activeJobId)+'/cancel',{method:'POST'});const data=await response.json();if(!response.ok)throw new Error(data.detail||'Pembatalan gagal.');$('renderStatus').textContent='Permintaan pembatalan diterima. Menunggu proses berhenti...';}
+ catch(error){$('renderStatus').textContent='Tidak dapat membatalkan: '+error.message;$('cancelRender').disabled=false;}
+});
+$('render').addEventListener('click',async()=>{
+ const file=$('videoFile').files[0],start=Number($('clipStart').value),end=Number($('clipEnd').value);
+ if(!file){$('renderStatus').textContent='Pilih file video terlebih dahulu.';return}
+ if(!$('rights').checked){$('renderStatus').textContent='Konfirmasikan izin pemrosesan video terlebih dahulu.';return}
+ if(!Number.isFinite(start)||!Number.isFinite(end)||start<0||end<=start||end-start>180){$('renderStatus').textContent='Rentang waktu tidak valid. Durasi maksimal 180 detik.';return}
+ if(file.size>500*1024*1024){$('renderStatus').textContent='Ukuran file maksimal 500 MB.';return}
+ $('render').disabled=true;$('download').hidden=true;$('jobProgress').style.width='0%';$('renderStatus').textContent='Mengunggah video dan memasukkannya ke antrean server...';
+ try{
+  const body=new FormData();body.append('video',file);body.append('start_seconds',String(start));body.append('end_seconds',String(end));body.append('rights_confirmed','true');
+  const response=await fetch(normalizeApiBase()+'/api/jobs/render',{method:'POST',body});const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||'Tidak dapat membuat pekerjaan.');
+  activeJobId=data.job.id;localStorage.setItem('nedClipActiveJob',activeJobId);
+  await monitorJob(activeJobId);
+ }catch(error){$('renderStatus').textContent='Belum berhasil: '+error.message;}
+ finally{$('render').disabled=false;$('cancelRender').disabled=true;}
+});
+if(activeJobId){
+ $('renderStatus').textContent='Memulihkan status pekerjaan sebelumnya...';
+ monitorJob(activeJobId).catch(error=>{$('renderStatus').textContent='Status pekerjaan tidak tersedia: '+error.message;});
+}
 </script></body></html>
