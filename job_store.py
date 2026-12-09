@@ -175,7 +175,7 @@ class JobStore:
                 else:
                     db.execute(
                         """UPDATE jobs SET state='failed', error_code='INPUT_MISSING',
-                        updated_at=?, finished_at=? WHERE id=?""",
+                        updated_at=?, finished_at=?, heartbeat_at=NULL WHERE id=?""",
                         (now, now, row["id"]),
                     )
                     failed += 1
