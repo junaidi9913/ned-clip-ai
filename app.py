@@ -211,10 +211,15 @@ async def _execute_render_job(job):
 
 async def _job_worker():
     last_cleanup = 0.0
+    last_recovery = 0.0
     while True:
-        if asyncio.get_running_loop().time() - last_cleanup >= 3600:
+        now = asyncio.get_running_loop().time()
+        if now - last_recovery >= 5:
+            JOB_STORE.recover_interrupted()
+            last_recovery = now
+        if now - last_cleanup >= 3600:
             _cleanup_expired_jobs()
-            last_cleanup = asyncio.get_running_loop().time()
+            last_cleanup = now
         job = JOB_STORE.claim_next()
         if job is None:
             await asyncio.sleep(0.5)
