@@ -274,7 +274,11 @@ async def analyze_video_gemini(video: UploadFile = File(...), rights_confirmed: 
         source_duration = await run_in_threadpool(_probe_duration, source_path)
         if source_duration > MAX_SOURCE_SECONDS:
             raise HTTPException(413, f"Durasi video sumber maksimal {MAX_SOURCE_SECONDS} detik.")
-        mime_type = video.content_type if video.content_type in ALLOWED_VIDEO_TYPES else "video/mp4"
+        mime_by_suffix = {
+            ".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/quicktime",
+            ".webm": "video/webm", ".mkv": "video/x-matroska",
+        }
+        mime_type = mime_by_suffix.get(suffix, "video/mp4")
         try:
             result = await run_in_threadpool(
                 analyze_video_with_gemini, str(source_path), mime_type
