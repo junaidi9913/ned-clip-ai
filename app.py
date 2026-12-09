@@ -36,7 +36,6 @@ def _transcribe_audio(audio_path: str, model_name: str):
     ]
     return segments, getattr(info, "language", "unknown")
 
-ROOT = Path(__file__).parent
 WEB_INDEX = ROOT / "web" / "index.html"
 MAX_UPLOAD_BYTES = 500 * 1024 * 1024
 MAX_CLIP_SECONDS = 180
