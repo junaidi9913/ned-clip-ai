@@ -1,4 +1,4 @@
-const CACHE='ned-clip-ai-local-v4';
+const CACHE='ned-clip-ai-local-v5';
 const CORE=[
   './local-editor.html',
   './visual-director.js',
