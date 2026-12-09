@@ -1,34 +1,35 @@
-"""NED Clip AI API — YouTube link inspection MVP."""
+"""NED Clip AI API — metadata inspection and authorized-file clip rendering MVP."""
 import json
 import os
+import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
-from fastapi import FastAPI, Form, HTTPException
+from fastapi import FastAPI, Form, HTTPException, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
+from starlette.concurrency import run_in_threadpool
 
 from youtube_utils import parse_youtube_url
 
 ROOT = Path(__file__).parent
 STATIC_DIR = ROOT / "static"
 STATIC_DIR.mkdir(exist_ok=True)
+MAX_UPLOAD_BYTES = 500 * 1024 * 1024
+MAX_CLIP_SECONDS = 180
+ALLOWED_VIDEO_TYPES = {"video/mp4", "video/quicktime", "video/webm", "video/x-matroska", "application/octet-stream"}
+ALLOWED_SUFFIXES = {".mp4", ".mov", ".m4v", ".webm", ".mkv"}
 
 app = FastAPI(title="NED Clip AI")
-_cors_origins = [
-    origin.strip()
-    for origin in os.getenv("CORS_ORIGINS", "*").split(",")
-    if origin.strip()
-]
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=_cors_origins,
-    allow_credentials=False,
-    allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type"],
-)
+_cors_origins = [origin.strip() for origin in os.getenv("CORS_ORIGINS", "*").split(",") if origin.strip()]
+app.add_middleware(CORSMiddleware, allow_origins=_cors_origins, allow_credentials=False,
+                   allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
@@ -39,8 +40,6 @@ def health():
 
 @app.get("/")
 def home():
-    from fastapi.responses import FileResponse
-
     return FileResponse(STATIC_DIR / "index.html")
 
 
@@ -51,39 +50,87 @@ async def inspect_youtube(youtube_url: str = Form(...)):
         video_id, canonical_url = parse_youtube_url(youtube_url)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
-
-    endpoint = "https://www.youtube.com/oembed?" + urlencode(
-        {"url": canonical_url, "format": "json"}
-    )
+    endpoint = "https://www.youtube.com/oembed?" + urlencode({"url": canonical_url, "format": "json"})
     request = Request(endpoint, headers={"User-Agent": "NED-Clip-AI/0.1"})
-
     try:
         with urlopen(request, timeout=10) as response:
             metadata = json.loads(response.read(1_000_000).decode("utf-8"))
     except HTTPError as exc:
         if exc.code in (401, 403, 404):
-            raise HTTPException(
-                404,
-                "Metadata video tidak tersedia. Video mungkin privat, dihapus, atau membatasi embed.",
-            ) from exc
-        raise HTTPException(
-            502, "YouTube belum dapat memberikan metadata. Coba lagi nanti."
-        ) from exc
+            raise HTTPException(404, "Metadata video tidak tersedia. Video mungkin privat, dihapus, atau membatasi embed.") from exc
+        raise HTTPException(502, "YouTube belum dapat memberikan metadata. Coba lagi nanti.") from exc
     except (URLError, TimeoutError, ValueError) as exc:
-        raise HTTPException(
-            502, "Tidak dapat menghubungi layanan metadata YouTube saat ini."
-        ) from exc
-
+        raise HTTPException(502, "Tidak dapat menghubungi layanan metadata YouTube saat ini.") from exc
     return {
-        "status": "metadata_ready",
-        "video_id": video_id,
-        "canonical_url": canonical_url,
+        "status": "metadata_ready", "video_id": video_id, "canonical_url": canonical_url,
         "title": metadata.get("title", "Judul tidak tersedia"),
         "author": metadata.get("author_name", "Kanal tidak tersedia"),
         "thumbnail_url": metadata.get("thumbnail_url"),
-        "message": (
-            "Tautan berhasil diperiksa. Tahap analisis momen membutuhkan "
-            "transkrip atau sumber media yang dapat diakses secara sah."
-        ),
-        "next_step": "authorized_transcript_or_media",
+        "message": "Tautan berhasil diperiksa. Untuk membuat klip, unggah file video yang kamu miliki atau yang diberikan pemiliknya.",
+        "next_step": "authorized_media_upload",
     }
+
+
+@app.post("/api/create-clip")
+async def create_clip(
+    video: UploadFile = File(...),
+    start_seconds: float = Form(...),
+    end_seconds: float = Form(...),
+    rights_confirmed: bool = Form(...),
+):
+    """Render a short vertical MP4 from a user-supplied, authorized video file."""
+    if not rights_confirmed:
+        raise HTTPException(400, "Konfirmasikan bahwa kamu memiliki hak atau izin untuk memproses video ini.")
+    suffix = Path(video.filename or "").suffix.lower()
+    if suffix not in ALLOWED_SUFFIXES or (video.content_type and video.content_type not in ALLOWED_VIDEO_TYPES):
+        raise HTTPException(415, "Format video tidak didukung. Gunakan MP4, MOV, M4V, WEBM, atau MKV.")
+    if start_seconds < 0 or end_seconds <= start_seconds:
+        raise HTTPException(400, "Waktu awal dan akhir klip tidak valid.")
+    duration = end_seconds - start_seconds
+    if duration > MAX_CLIP_SECONDS:
+        raise HTTPException(400, f"Durasi satu klip maksimal {MAX_CLIP_SECONDS} detik.")
+    if shutil.which("ffmpeg") is None:
+        raise HTTPException(503, "Mesin FFmpeg belum tersedia pada server ini.")
+    workdir = tempfile.mkdtemp(prefix="ned-clip-")
+    source_path = Path(workdir) / f"source{suffix}"
+    output_path = Path(workdir) / "ned-clip-vertical.mp4"
+    total = 0
+    try:
+        with source_path.open("wb") as target:
+            while True:
+                chunk = await video.read(1024 * 1024)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > MAX_UPLOAD_BYTES:
+                    raise HTTPException(413, "Ukuran video maksimal 500 MB.")
+                target.write(chunk)
+        if total == 0:
+            raise HTTPException(400, "File video kosong.")
+        command = [
+            "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+            "-ss", str(start_seconds), "-i", str(source_path), "-t", str(duration),
+            "-map", "0:v:0", "-map", "0:a?", "-vf",
+            "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280",
+            "-c:v", "libx264", "-preset", "ultrafast", "-crf", "23",
+            "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart",
+            "-shortest", str(output_path),
+        ]
+        result = await run_in_threadpool(subprocess.run, command, capture_output=True, text=True, timeout=240)
+        if result.returncode != 0 or not output_path.exists() or output_path.stat().st_size == 0:
+            raise HTTPException(422, "Video gagal diproses. Periksa file sumber dan rentang waktunya.")
+        return FileResponse(
+            output_path, media_type="video/mp4", filename="NED-Clip-AI.mp4",
+            background=BackgroundTask(shutil.rmtree, workdir, ignore_errors=True),
+        )
+    except HTTPException:
+        shutil.rmtree(workdir, ignore_errors=True)
+        raise
+    except subprocess.TimeoutExpired as exc:
+        shutil.rmtree(workdir, ignore_errors=True)
+        raise HTTPException(504, "Proses rendering melewati batas waktu. Coba klip yang lebih pendek.") from exc
+    except Exception:
+        shutil.rmtree(workdir, ignore_errors=True)
+        raise
+    finally:
+        await video.close()
