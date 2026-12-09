@@ -28,3 +28,10 @@
 - Do not add unofficial download/bypass flows.
 - Keep API keys server-side; never put secrets in frontend JavaScript or Git.
 - Free hosting may sleep and impose CPU, RAM, disk, and execution limits. Do not promise unlimited processing.
+
+## YouTube captions API authorization constraint
+- `captions.list` returns caption-track metadata, not caption text. For private/unlisted videos or non-public tracks, the caller needs OAuth access from a user who can access the video's captions.
+- `captions.download` returns the caption file, but YouTube requires permission to edit that video's captions and OAuth scope `youtube.force-ssl` or `youtubepartner`.
+- A verbal statement that the user has permission to edit/reuse the footage is not the same as technical OAuth authorization. The video owner must explicitly authorize the app if this route is used.
+- Even a successfully retrieved transcript does not provide the original video frames/audio for rendering an MP4. A separate authorized media source is still needed for final clip export.
+- Official references: https://developers.google.com/youtube/data/reference/rest/v3/captions/list and https://developers.google.com/youtube/data/reference/rest/v3/captions/download
