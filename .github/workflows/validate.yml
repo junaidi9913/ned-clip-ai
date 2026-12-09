@@ -14,8 +14,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
+      - name: Install lightweight API test dependencies
+        run: python -m pip install fastapi==0.115.12 python-multipart==0.0.20 httpx==0.28.1
       - name: Check Python syntax
-        run: python -m py_compile app.py
+        run: python -m py_compile app.py youtube_utils.py
       - name: Check frontend copies match
         run: cmp -s index.html static/index.html
       - name: Check embedded JavaScript syntax
