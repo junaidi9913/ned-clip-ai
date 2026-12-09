@@ -41,7 +41,6 @@ Set the app's **Alamat API server** to the HTTPS URL of the deployed FastAPI bac
 - Only process video you own or have permission to edit and reuse. Permission for the video does not automatically cover third-party music or footage inside it.
 - Free hosting may sleep, limit memory, or reject large uploads. No unlimited free compute is promised.
 
-
 ### Automated rendering check
 
 The GitHub Actions validation workflow installs FFmpeg and creates a short synthetic video to verify vertical MP4 rendering with burned-in subtitles through the API.
@@ -50,4 +49,6 @@ The GitHub Actions validation workflow installs FFmpeg and creates a short synth
 
 A no-backend browser prototype is available at [web/local-editor.html](web/local-editor.html). It uses FFmpeg.wasm for local media processing and Transformers.js with Whisper for local speech transcription, then automatically chooses one transcript-based segment, creates styled phrase subtitle overlays in the browser, and exports a vertical MP4. Open the static site over HTTPS in a modern Chromium browser on Android.
 
-This is an early prototype, not the production-ready editor yet. Initial package/model downloads require internet; large models and video processing may exceed mobile memory. Moment selection is transcript-based (not visual understanding), and context-aware SFX/music, scene-driven zoom, and multi-clip montage are not implemented. See [docs/LOCAL_AI_EDITOR.md](docs/LOCAL_AI_EDITOR.md).
+The editor disposes the Whisper model after transcription to reduce memory pressure during rendering. Its service worker uses a versioned cache so a new deployment does not keep serving an older editor file.
+
+This is an early prototype, not the production-ready editor yet. Initial package/model downloads require internet; large models and video processing may exceed mobile memory. Moment selection is transcript-based (not visual understanding), and context-aware SFX/music, scene-driven zoom, silence removal, and multi-clip montage are not implemented. See [docs/LOCAL_AI_EDITOR.md](docs/LOCAL_AI_EDITOR.md).
