@@ -78,8 +78,8 @@ class JobStore:
                 return None
             now = time.time()
             changed = db.execute(
-                """UPDATE jobs SET state='running', progress=1, started_at=?, updated_at=?
-                WHERE id=? AND state='queued'""", (now, now, row["id"])
+                """UPDATE jobs SET state='running', progress=1, started_at=?, updated_at=?, heartbeat_at=?
+                WHERE id=? AND state='queued'""", (now, now, now, row["id"])
             ).rowcount
             db.commit()
             return self.get(row["id"]) if changed else None
@@ -147,7 +147,7 @@ class JobStore:
         with self._connect() as db:
             db.execute(
                 """UPDATE jobs SET state=?, progress=?, error_code=?, updated_at=?,
-                finished_at=? WHERE id=? AND state='running'""",
+                finished_at=?, heartbeat_at=NULL WHERE id=? AND state='running'""",
                 (state, 100 if state == "succeeded" else 0, error_code, now, now, job_id),
             )
         return self.get(job_id)
