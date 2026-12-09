@@ -196,10 +196,6 @@ async def analyze_video(video: UploadFile = File(...), rights_confirmed: bool = 
         raise HTTPException(415, "Format video tidak didukung.")
     if shutil.which("ffmpeg") is None:
         raise HTTPException(503, "FFmpeg belum tersedia pada server ini.")
-    try:
-        from faster_whisper import WhisperModel
-    except ImportError as exc:
-        raise HTTPException(503, "Mesin transkripsi belum terpasang. Deploy image Docker terbaru.") from exc
     workdir = tempfile.mkdtemp(prefix="ned-analyze-")
     source_path = Path(workdir) / f"source{suffix}"
     audio_path = Path(workdir) / "audio.wav"
