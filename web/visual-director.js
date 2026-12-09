@@ -49,15 +49,16 @@ export async function analyzeVisual(videoFile, onProgress = () => {}) {
   video.playsInline = true;
   video.preload = "auto";
   const url = URL.createObjectURL(videoFile);
-  video.src = url;
 
   try {
-    await new Promise((resolve, reject) => {
+    const metadataReady = new Promise((resolve, reject) => {
       video.onloadedmetadata = resolve;
       video.onerror = () => reject(new Error("Video tidak dapat dibuka untuk analisis visual."));
     });
+    video.src = url;
+    await metadataReady;
     const duration = video.duration;
-    const step = duration > 240 ? 8 : 5;
+    const step = Math.max(5, duration / 55);
     const times = [];
     for (let t = 1; t < duration - 0.5 && times.length < 60; t += step) times.push(t);
     if (!times.length) times.push(Math.min(0.5, duration / 2));
@@ -67,6 +68,7 @@ export async function analyzeVisual(videoFile, onProgress = () => {}) {
     canvas.height = 224;
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
     const frames = [];
+    let previousPixels = null;
 
     for (let i = 0; i < times.length; i++) {
       await seek(video, times[i]);
@@ -76,12 +78,23 @@ export async function analyzeVisual(videoFile, onProgress = () => {}) {
       ctx.fillStyle = "#111";
       ctx.fillRect(0, 0, 224, 224);
       ctx.drawImage(video, (224 - width) / 2, (224 - height) / 2, width, height);
+      const pixels = ctx.getImageData(0, 0, 224, 224).data;
+      let visualChange = 0;
+      if (previousPixels) {
+        let total = 0;
+        for (let p = 0; p < pixels.length; p += 4) {
+          total += Math.abs(pixels[p] - previousPixels[p]) + Math.abs(pixels[p + 1] - previousPixels[p + 1]) + Math.abs(pixels[p + 2] - previousPixels[p + 2]);
+        }
+        visualChange = total / (224 * 224 * 3 * 255);
+      }
+      previousPixels = new Uint8ClampedArray(pixels);
       const predictions = await classify(canvas, LABELS);
       const best = Array.isArray(predictions) ? predictions[0] : null;
       frames.push({
         time: times[i],
         score: Number(best?.score || 0),
-        label: String(best?.label || "adegan umum")
+        label: String(best?.label || "adegan umum"),
+        visualChange
       });
       onProgress("AI memahami adegan visual: frame " + (i + 1) + "/" + times.length, (i + 1) / times.length * 100);
       await wait(10);
@@ -90,8 +103,12 @@ export async function analyzeVisual(videoFile, onProgress = () => {}) {
     const ranked = frames.map((frame, index) => {
       const neighborhood = frames.filter(item => Math.abs(item.time - frame.time) <= step * 1.1);
       const consistency = neighborhood.reduce((sum, item) => sum + item.score, 0) / Math.max(1, neighborhood.length);
-      const novelty = index > 0 ? Math.abs(frame.score - frames[index - 1].score) : 0;
-      return { ...frame, score: consistency * 0.8 + frame.score * 0.2 + Math.min(0.08, novelty * 0.25) };
+      const label = frame.label.toLowerCase();
+      const weight = /laugh|funny|surprised|shocked|exciting action|sports highlight|animal doing/.test(label) ? 1.18
+        : /calm landscape|static establishing/.test(label) ? 0.68
+        : /screen recording|presentation/.test(label) ? 0.82 : 1;
+      const sceneChangeBonus = Math.min(0.08, frame.visualChange * 0.12);
+      return { ...frame, score: (consistency * 0.8 + frame.score * 0.2) * weight + sceneChangeBonus };
     }).sort((a, b) => b.score - a.score);
 
     const best = ranked[0];
