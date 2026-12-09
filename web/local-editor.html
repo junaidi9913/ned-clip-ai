@@ -98,6 +98,22 @@ async function smokeTestOverlay(ff){
  const result=await ff.readFile('smoke-result.png');if(!result||result.length<20)throw Error('Mesin FFmpeg di browser tidak dapat membuat overlay subtitle.');
  for(const name of ['smoke-base.png','smoke-top.png','smoke-result.png']){try{await ff.deleteFile(name)}catch{}}
 }
+async function verifyMp4Blob(blob,expectedDuration){
+ const testVideo=document.createElement('video');testVideo.muted=true;testVideo.preload='metadata';testVideo.playsInline=true;
+ const url=URL.createObjectURL(blob);
+ try{
+  await new Promise((resolve,reject)=>{
+   let settled=false;const timer=setTimeout(()=>finish(reject,Error('MP4 berhasil dirender tetapi gagal dibaca ulang dalam 20 detik.')),20000);
+   const cleanup=()=>{clearTimeout(timer);testVideo.removeEventListener('loadeddata',ok);testVideo.removeEventListener('error',fail)};
+   const finish=(fn,value)=>{if(settled)return;settled=true;cleanup();fn(value)};
+   const ok=()=>finish(resolve);const fail=()=>finish(reject,Error('MP4 hasil ekspor tidak dapat didekode browser.'));
+   testVideo.addEventListener('loadeddata',ok);testVideo.addEventListener('error',fail);testVideo.src=url;testVideo.load();
+  });
+  if(testVideo.videoWidth!==720||testVideo.videoHeight!==1280)throw Error('Resolusi hasil tidak sesuai 9:16 (720x1280).');
+  if(!Number.isFinite(testVideo.duration)||Math.abs(testVideo.duration-expectedDuration)>Math.max(1,expectedDuration*.08))throw Error('Durasi MP4 hasil ekspor tidak sesuai klip yang dipilih.');
+  return {width:testVideo.videoWidth,height:testVideo.videoHeight,duration:testVideo.duration};
+ }finally{URL.revokeObjectURL(url);testVideo.removeAttribute('src');testVideo.load()}
+}
 async function transcribeWav(ff){
  const {pipeline,env}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.2');env.allowLocalModels=false;env.useBrowserCache=true;
  const wav=await ff.readFile('voice.wav'),audioUrl=URL.createObjectURL(new Blob([wav],{type:'audio/wav'}));let model=null;
@@ -182,7 +198,9 @@ $('run').addEventListener('click',async()=>{
   args.push('-filter_complex',filterParts.join(';'),'-map','['+previous+']','-map','0:a?','-t',String(clipDuration),'-c:v','libx264','-preset','ultrafast','-crf','25','-c:a','aac','-b:a','96k','-pix_fmt','yuv420p','-movflags','+faststart','output.mp4');
   say('Merender MP4 9:16 dengan subtitle bergaya langsung di video...',72);await ff.exec(args);
   const data=await ff.readFile('output.mp4');if(!data||data.length<1000)throw Error('File hasil tidak valid.');
-  resultUrl=URL.createObjectURL(new Blob([data.buffer],{type:'video/mp4'}));$('resultPreview').src=resultUrl;$('download').href=resultUrl;$('resultCard').classList.remove('hidden');
+  say('Memverifikasi MP4: membaca ulang metadata, frame pertama, resolusi, dan durasi...',94);
+  const outputBlob=new Blob([data],{type:'video/mp4'});const outputCheck=await verifyMp4Blob(outputBlob,clipDuration);
+  resultUrl=URL.createObjectURL(outputBlob);$('resultPreview').src=resultUrl;$('download').href=resultUrl;$('resultCard').classList.remove('hidden');
   $('styleTag').textContent=$('style').selectedOptions[0].textContent;
   $('decision').textContent='AI memilih '+start.toFixed(1)+'s–'+end.toFixed(1)+'s. '+captions.length+' kartu subtitle dibuat. '+(visual?'Skor gabungan: '+Math.round((pick.combined||0)*100)+'/100 · kecocokan visual '+Math.round((pick.visualScore||0)*100)+'/100 · transkrip '+Math.round((pick.transcriptScore||0)*100)+'/100. Adegan: '+pick.visualLabel+'.':'Pemilihan berbasis transkrip saja.');
   say('Selesai! MP4 dibuat di perangkat. Tekan UNDUH MP4 KE HP.',100);
