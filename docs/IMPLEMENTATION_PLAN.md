@@ -1,0 +1,30 @@
+# NED Clip AI — implementation notes
+
+## Product contract
+- Primary user input is a YouTube URL.
+- Target client: responsive mobile web app/PWA for Android.
+- The app is for videos the user owns or has explicit permission to process.
+- The app must not claim a video is analyzed or rendered until media/transcript processing has actually completed.
+- Viral-potential scores are editorial estimates, never guarantees.
+
+## Current branch milestone: YouTube link inspection
+- Adds `POST /api/inspect-youtube`.
+- Validates HTTPS YouTube URLs and extracts the 11-character video ID.
+- Calls the fixed YouTube oEmbed endpoint for public title, channel name, and thumbnail metadata.
+- Does not download video, bypass restrictions, retrieve private captions, or create MP4.
+- Replaces the misleading microphone/upload-oriented home screen with a link-first Android UI.
+- The existing upload-based `/api/analyze` route is left intact for later refactoring; it is not presented as the final product flow.
+
+## Next engineering stages
+1. Authorized transcript acquisition: determine an official/permission-based source for captions or transcript. YouTube Data API metadata alone is not a general transcript endpoint.
+2. Moment intelligence: segment transcript, score context and narrative arcs, then return timestamped candidate clips with explanations.
+3. Authorized media source: define a compliant path for original media bytes. A YouTube URL by itself does not guarantee that the application can obtain an editable source file.
+4. Rendering: use server-side FFmpeg to create vertical 9:16 MP4 with synchronized word-level captions and selectable subtitle themes.
+5. Job management: persistent job status, progress polling, retention limits, and cleanup suitable for mobile use.
+6. Deployment and validation: deploy API separately from static UI; test on Android Chrome with short authorized sample media.
+
+## Security and reliability
+- The backend only requests metadata from a fixed YouTube oEmbed URL, not arbitrary user-supplied URLs.
+- Do not add unofficial download/bypass flows.
+- Keep API keys server-side; never put secrets in frontend JavaScript or Git.
+- Free hosting may sleep and impose CPU, RAM, disk, and execution limits. Do not promise unlimited processing.
