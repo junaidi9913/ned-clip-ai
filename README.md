@@ -3,7 +3,7 @@
 Mobile-first AI clip discovery project for Android.
 
 ## Current milestone
-This branch provides YouTube public-metadata inspection and a first authorized-file rendering path.
+This branch provides YouTube public-metadata inspection, speech transcription, heuristic clip suggestions, and authorized-file vertical MP4 rendering.
 
 ### Available in the FastAPI backend
 - Validates HTTPS YouTube watch, Shorts, embed, and youtu.be links.
@@ -48,4 +48,4 @@ docker run --rm -p 10000:10000 ned-clip-ai
 - Upload max: 500 MB.
 - Clip duration max: 180 seconds.
 - A free hosting tier may not support large uploads or FFmpeg execution. These limits must be checked before choosing a public host.
-- This first renderer is a technical foundation, not the finished AI clipper.
+- This is an early MVP, not a finished autonomous clipper. Real-world performance depends on the compute host, video size, audio quality, and first-time Whisper model download.
