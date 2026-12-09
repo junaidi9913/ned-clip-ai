@@ -174,7 +174,7 @@ async def create_clip(
                 target.write(chunk)
         if total == 0:
             raise HTTPException(400, "File video kosong.")
-        source_duration = _probe_duration(source_path)
+        source_duration = await run_in_threadpool(_probe_duration, source_path)
         if source_duration > MAX_SOURCE_SECONDS:
             raise HTTPException(413, f"Durasi video sumber maksimal {MAX_SOURCE_SECONDS} detik.")
         if end_seconds > source_duration + 0.25:
@@ -270,7 +270,7 @@ async def analyze_video(video: UploadFile = File(...), rights_confirmed: bool = 
                 target.write(chunk)
         if total == 0:
             raise HTTPException(400, "File video kosong.")
-        source_duration = _probe_duration(source_path)
+        source_duration = await run_in_threadpool(_probe_duration, source_path)
         if source_duration > MAX_SOURCE_SECONDS:
             raise HTTPException(413, f"Durasi video sumber maksimal {MAX_SOURCE_SECONDS} detik.")
         extract_command = [
