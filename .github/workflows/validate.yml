@@ -35,12 +35,14 @@ jobs:
           python - <<'PY'
           import re
           from pathlib import Path
+
           for source, target in [("web/index.html", "/tmp/ned-clip-ai.js"), ("web/local-editor.html", "/tmp/ned-local-editor.js")]:
               html = Path(source).read_text(encoding="utf-8")
-              scripts = re.findall(r'<script(?:\s+type="module")?>(.*?)</script>', html, flags=re.S)
-              if not scripts:
-                  raise SystemExit(f"No JavaScript block found in {source}")
-              Path(target).write_text("\n".join(scripts), encoding="utf-8")
+              scripts = re.findall(r'<script\\b([^>]*)>(.*?)</script>', html, flags=re.S | re.I)
+              inline_scripts = [body for attrs, body in scripts if not re.search(r'\\bsrc\\s*=', attrs, flags=re.I) and body.strip()]
+              if source.endswith("local-editor.html") and not inline_scripts:
+                  raise SystemExit(f"No inline JavaScript found in {source}")
+              Path(target).write_text("\\n".join(inline_scripts), encoding="utf-8")
           PY
           node --check /tmp/ned-clip-ai.js
           node --check /tmp/ned-local-editor.js
