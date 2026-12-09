@@ -85,6 +85,21 @@ class ApiTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 400)
 
+    @patch.dict("os.environ", {"GEMINI_API_KEY": ""})
+    def test_gemini_endpoint_reports_missing_server_key(self):
+        response = self.client.post(
+            "/api/analyze-video-gemini",
+            files={"video": ("sample.mp4", b"placeholder", "video/mp4")},
+            data={"rights_confirmed": "true"},
+        )
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("GEMINI_API_KEY", response.json()["detail"])
+
+    def test_home_exposes_gemini_analysis_control(self):
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('id="analyzeGemini"', response.text)
+
     @patch("app.urlopen", return_value=FakeYouTubeResponse())
     def test_inspect_returns_public_metadata(self, mocked_urlopen):
         response = self.client.post(
