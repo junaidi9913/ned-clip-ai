@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NED local AI model smoke tests</title></head>
+<body><pre id="status">Starting local AI model smoke tests…</pre>
+<script type="module">
+const status=document.getElementById('status');
+window.__nedModels={done:false,ok:false,tests:[]};
+const report=(name,details)=>{window.__nedModels.tests.push({name,...details});status.textContent=JSON.stringify(window.__nedModels,null,2)};
+const timed=async(name,fn)=>{const start=performance.now();try{const details=await fn();report(name,{ok:true,seconds:Number(((performance.now()-start)/1000).toFixed(2)),...details});}catch(error){report(name,{ok:false,error:error?.stack||error?.message||String(error)});throw error;}};
+(async()=>{
+ try{
+  const {pipeline,env}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.2');
+  env.allowLocalModels=false;env.useBrowserCache=true;env.backends.onnx.wasm.numThreads=1;
+  let asr;
+  await timed('whisper-no-timestamps',async()=>{
+   asr=await pipeline('automatic-speech-recognition','onnx-community/whisper-tiny',{dtype:'q8'});
+   const sampleRate=16000,length=sampleRate*2,audio=new Float32Array(length);
+   for(let i=0;i<length;i++)audio[i]=0.015*Math.sin(2*Math.PI*220*i/sampleRate);
+   const result=await asr(audio,{sampling_rate:sampleRate,return_timestamps:false});
+   if(!result||typeof result.text!=='string')throw new Error('Whisper did not return transcript.text');
+   if(result.chunks&&result.chunks.some(chunk=>Array.isArray(chunk.timestamp)&&chunk.timestamp.some(Number.isFinite)))throw new Error('Expected no word timestamp output in no-timestamp mode');
+   return {textLength:result.text.length,hasChunks:Array.isArray(result.chunks),timestampMode:false};
+  });
+  if(asr&&typeof asr.dispose==='function'){try{await asr.dispose()}catch{}}
+  let clip;
+  await timed('clip-image-inference',async()=>{
+   clip=await pipeline('zero-shot-image-classification','Xenova/clip-vit-base-patch32',{dtype:'q8',device:'wasm'});
+   const canvas=document.createElement('canvas');canvas.width=224;canvas.height=224;
+   const ctx=canvas.getContext('2d');ctx.fillStyle='#e53935';ctx.fillRect(0,0,224,224);
+   ctx.fillStyle='#ffffff';ctx.fillRect(56,56,112,112);
+   const labels=['a white square on a red background','a green forest','a blue ocean'];
+   const predictions=await clip(canvas,labels);
+   if(!Array.isArray(predictions)||!predictions.length||!Number.isFinite(Number(predictions[0].score)))throw new Error('CLIP did not return scored image labels');
+   return {topLabel:String(predictions[0].label),topScore:Number(predictions[0].score),candidateCount:predictions.length};
+  });
+  if(clip&&typeof clip.dispose==='function'){try{await clip.dispose()}catch{}}
+  window.__nedModels={done:true,ok:true,tests:window.__nedModels.tests};
+ }catch(error){window.__nedModels={done:true,ok:false,tests:window.__nedModels.tests,error:error?.stack||error?.message||String(error)};status.textContent=JSON.stringify(window.__nedModels,null,2)}
+})();
+</script></body></html>
