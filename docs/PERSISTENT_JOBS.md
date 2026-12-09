@@ -63,3 +63,28 @@ authentication.
   not yet provide user accounts or per-user access control.
 - Android device testing is still required. Browser automation on Chromium is not
   equivalent to validation on a real Android phone.
+
+## Physical Android validation checklist
+
+Run this only after deploying the PR to an HTTPS server with `/app/data` mounted
+on persistent storage. Use a short video that you own or are authorized to edit.
+
+1. Open the app in current Chrome on an Android phone and verify the page fits the
+   screen without horizontal scrolling.
+2. Upload a small MP4, confirm the rights checkbox, run analysis, and choose one
+   timestamp candidate.
+3. Start rendering. Verify the queued/running state and progress percentage change.
+4. Start another test render and press cancel while FFmpeg is active. Verify the
+   job reaches `cancelled` and no download link appears.
+5. Render again, wait for `succeeded`, download the MP4, and play it from the
+   phone's Downloads folder. Check portrait dimensions, video playback, and audio.
+6. Refresh or close/reopen the browser while a job is queued/running. The stored job
+   ID should restore its status when the page is opened again.
+7. With server operator access, restart the API during a running job. Verify the
+   job is requeued and later completes after the heartbeat recovery window.
+8. Record phone model, Android version, Chrome version, source file size/duration,
+   job ID, and any error message.
+
+Expected current behavior: queued render produces a vertical MP4 crop but does not
+burn subtitles into the output yet. A Chromium mobile viewport test in CI does not
+replace these physical device checks.
