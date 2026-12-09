@@ -12,6 +12,7 @@ window.__nedSmoke={done:false,ok:false};
   const {toBlobURL}=await import('https://esm.sh/@ffmpeg/util@0.12.2');
   ff=new FFmpeg();
   await ff.load({
+   classWorkerURL:await toBlobURL('https://esm.sh/@ffmpeg/ffmpeg@0.12.10/es2022/worker.js?bundle','text/javascript'),
    coreURL:await toBlobURL('https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd/ffmpeg-core.js','text/javascript'),
    wasmURL:await toBlobURL('https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd/ffmpeg-core.wasm','application/wasm')
   });
