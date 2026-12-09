@@ -32,5 +32,7 @@ jobs:
           Path("/tmp/ned-clip-ai.js").write_text("\n".join(scripts), encoding="utf-8")
           PY
           node --check /tmp/ned-clip-ai.js
-      - name: Test YouTube URL validation
+      - name: Test YouTube URL validation and API
         run: python -m unittest discover -s tests -v
+      - name: Build backend Docker image
+        run: docker build -t ned-clip-ai:test .
