@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: ned-clip-ai
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: WHISPER_MODEL
+        value: base
