@@ -47,13 +47,13 @@ function groupWords(words,start,end){const selected=words.filter(w=>w.timestamp>
 function drawCaption(text,style){
  const canvas=document.createElement('canvas');canvas.width=720;canvas.height=280;const ctx=canvas.getContext('2d');const size={viral:43,cinematic:36,funny:48,knowledge:40}[style]||40;
  ctx.font='800 '+size+'px system-ui,Arial';ctx.textAlign='left';ctx.textBaseline='middle';
- const max=630,words=text.split(/\\s+/),lines=[];let line='';
+ const max=630,words=text.split(/\s+/),lines=[];let line='';
  for(const word of words){const test=line?line+' '+word:word;if(ctx.measureText(test).width>max&&line){lines.push(line);line=word}else line=test}if(line)lines.push(line);
  const shown=lines.slice(0,2),lineH=size*1.18,padX=26,padY=20,boxH=shown.length*lineH+padY*2,boxY=(280-boxH)/2;
  const widths=shown.map(t=>ctx.measureText(t).width),boxW=Math.min(680,Math.max(...widths)+padX*2),boxX=(720-boxW)/2;
  ctx.fillStyle='rgba(5,4,12,.82)';ctx.beginPath();ctx.roundRect(boxX,boxY,boxW,boxH,18);ctx.fill();
  ctx.lineJoin='round';ctx.lineWidth=5;ctx.strokeStyle='rgba(0,0,0,.92)';
- shown.forEach((t,i)=>{const tokens=t.split(/\\s+/),space=ctx.measureText(' ').width,total=tokens.reduce((sum,w)=>sum+ctx.measureText(w).width,0)+space*(tokens.length-1);let x=(720-total)/2;const y=boxY+padY+lineH*(i+.5);tokens.forEach((word,j)=>{ctx.strokeText(word,x,y);ctx.fillStyle=j===tokens.length-1?'#49dcff':(style==='funny'?'#ffe66d':'#ffffff');ctx.fillText(word,x,y);x+=ctx.measureText(word).width+space})});
+ shown.forEach((t,i)=>{const tokens=t.split(/\s+/),space=ctx.measureText(' ').width,total=tokens.reduce((sum,w)=>sum+ctx.measureText(w).width,0)+space*(tokens.length-1);let x=(720-total)/2;const y=boxY+padY+lineH*(i+.5);tokens.forEach((word,j)=>{ctx.strokeText(word,x,y);ctx.fillStyle=j===tokens.length-1?'#49dcff':(style==='funny'?'#ffe66d':'#ffffff');ctx.fillText(word,x,y);x+=ctx.measureText(word).width+space})});
  if(style==='knowledge'){ctx.fillStyle='#39d7ff';ctx.fillRect(boxX,boxY+boxH-5,boxW,5)}
  return canvas;
 }
