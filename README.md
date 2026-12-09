@@ -1,52 +1,42 @@
 # NED Clip AI
 
-Mobile-first AI clip discovery project for Android.
+A mobile-first web app for finding candidate moments in an authorized video file, adding subtitles, and exporting a vertical MP4.
 
-## Current milestone
-This branch provides YouTube public-metadata inspection, speech transcription, heuristic clip suggestions, and authorized-file vertical MP4 rendering.
+## Current features
+- Inspect public YouTube metadata (title, channel, thumbnail) from a video link.
+- Upload an original video file supplied by its owner or otherwise authorized for editing.
+- Transcribe speech with faster-whisper.
+- Suggest timestamp windows using simple transcript heuristics.
+- Select a suggestion or enter timestamps manually.
+- Render a 9:16 MP4 with subtitles and download it to an Android device.
 
-### Available in the FastAPI backend
-- Validates HTTPS YouTube watch, Shorts, embed, and youtu.be links.
-- Reads public title, channel name, and thumbnail through YouTube oEmbed.
-- Accepts a user-supplied video file (MP4, MOV, M4V, WEBM, MKV) after an explicit rights confirmation.
-- Transcribes authorized uploads with faster-whisper and suggests timestamp windows using transcript heuristics.
-- Burns synchronized subtitles from the transcript into the selected clip.
-- Cuts a selected time range (maximum 180 seconds) and renders a vertical 9:16 MP4 using FFmpeg.
-- The browser exposes an MP4 download link for saving to an Android device.
+## Important limitations
+- A YouTube link is used for metadata inspection only. The app does not download video bytes from YouTube.
+- The original/authorized video file must be uploaded separately.
+- Moment suggestions are transcript heuristics. The app does not yet understand the visual scene, identify jokes from images, or predict virality.
+- Subtitle rendering is basic synchronized text, not animated word-by-word karaoke captions.
+- The user must select the suggested moment; fully automatic multi-clip batch export is not implemented.
 
-### Not implemented yet
-- It does not fetch video bytes from a YouTube URL; the creator-provided/original video file must be uploaded.
-- Candidate ranking is a lightweight transcript heuristic, not multimodal understanding or a prediction/guarantee of virality.
-- The user must choose one suggested timestamp window before rendering.
-
-## Authorized source policy
-Only process source files that the user owns or is authorized to process. The user must have permission for editing/derivative clips and commercial use where relevant. A creator's permission to make clips does not automatically grant rights to third-party music or footage embedded in the video. This app does not bypass YouTube download restrictions; use an original file supplied by the creator or another permitted file source.
-
-## Runtime requirements
-The video-rendering endpoint requires a server with FFmpeg installed. The Dockerfile installs FFmpeg. Cloudflare Workers are only used for lightweight metadata APIs and cannot run this FFmpeg rendering pipeline. The static Pages site alone cannot render uploaded video.
-
-## Local run
-Use Python 3.11 and install dependencies:
+## Run locally
+Requires Python 3.11 and FFmpeg.
 ```bash
-pip install -r requirements.txt  # includes faster-whisper; first model run downloads the tiny model
+pip install -r requirements.txt
 uvicorn app:app --host 0.0.0.0 --port 10000
 ```
-Open `http://localhost:10000`.
+Open `http://localhost:10000`. The first transcription may download the Whisper model, so it can take longer.
 
-## Docker
-```bash
-docker build -t ned-clip-ai .
-docker run --rm -p 10000:10000 ned-clip-ai
-```
+## Docker deployment
+The Dockerfile installs FFmpeg and Python dependencies. Deploy the Docker service using `render.yaml` or another host that supports long-running Python processes, FFmpeg, file uploads, and sufficient memory/disk.
 
-## Cloudflare
-- Static frontend can be hosted on Cloudflare Pages.
-- Cloudflare Worker can inspect public YouTube metadata.
-- The FFmpeg upload/render API needs a separate compute host that supports FFmpeg, uploads, and long-running requests. Cloudflare Worker/Pages are not that renderer.
-- The GitHub Actions Worker deployment workflow requires `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets.
+## Cloudflare Pages
+The single frontend source is `web/index.html`. It can be deployed as a static Cloudflare Pages site with:
+- Build command: leave empty
+- Build output directory: `web`
 
-## Limits
-- Upload max: 500 MB.
-- Clip duration max: 180 seconds.
-- A free hosting tier may not support large uploads or FFmpeg execution. These limits must be checked before choosing a public host.
-- This is an early MVP, not a finished autonomous clipper. Real-world performance depends on the compute host, video size, audio quality, and first-time Whisper model download.
+Set the app's **Alamat API server** to the HTTPS URL of the deployed FastAPI backend. The static Pages site alone cannot transcribe or render videos.
+
+## Limits and rights
+- Maximum upload size: 500 MB (the selected hosting provider may impose a lower limit).
+- Maximum clip duration: 180 seconds.
+- Only process video you own or have permission to edit and reuse. Permission for the video does not automatically cover third-party music or footage inside it.
+- Free hosting may sleep, limit memory, or reject large uploads. No unlimited free compute is promised.
