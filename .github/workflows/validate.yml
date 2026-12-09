@@ -59,7 +59,7 @@ jobs:
           python -m http.server 8765 --directory tests >/tmp/ned-browser-smoke-server.log 2>&1 &
           SERVER_PID=$!
           trap 'kill $SERVER_PID' EXIT
-          node tests/run-wasm-smoke.mjs
+          node tests/run-wasm-smoke.cjs
       - name: Test API and clip ranking
         run: python -m unittest discover -s tests -v
       - name: Build backend Docker image
