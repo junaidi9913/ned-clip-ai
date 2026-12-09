@@ -21,6 +21,7 @@ from starlette.concurrency import run_in_threadpool
 
 from youtube_utils import parse_youtube_url
 from clip_ai import rank_clip_candidates
+from job_store import JobStore
 ROOT = Path(__file__).parent
 
 
@@ -106,6 +107,190 @@ ALLOWED_VIDEO_TYPES = {"video/mp4", "video/quicktime", "video/webm", "video/x-ma
 ALLOWED_SUFFIXES = {".mp4", ".mov", ".m4v", ".webm", ".mkv"}
 
 app = FastAPI(title="NED Clip AI")
+JOB_ROOT = Path(os.getenv("NED_JOB_ROOT", str(ROOT / "data" / "jobs")))
+JOB_ROOT.mkdir(parents=True, exist_ok=True)
+JOB_STORE = JobStore(os.getenv("NED_JOB_DB", str(ROOT / "data" / "ned-jobs.sqlite3")))
+_ACTIVE_JOB_PROCESSES = {}
+
+
+def _public_job(job):
+    if job is None:
+        return None
+    return {
+        "id": job["id"], "kind": job["kind"], "state": job["state"],
+        "progress": job["progress"], "created_at": job["created_at"],
+        "updated_at": job["updated_at"], "started_at": job["started_at"],
+        "finished_at": job["finished_at"], "error_code": job["error_code"],
+        "cancel_requested": job["cancel_requested"],
+        "download_url": f"/api/jobs/{job['id']}/download" if job["state"] == "succeeded" else None,
+    }
+
+
+async def _execute_render_job(job):
+    params = job["params"]
+    duration = float(params["end_seconds"]) - float(params["start_seconds"])
+    command = [
+        "ffmpeg", "-hide_banner", "-loglevel", "error", "-nostats",
+        "-progress", "pipe:1", "-y", "-ss", str(params["start_seconds"]),
+        "-i", job["input_path"], "-t", str(duration),
+        "-map", "0:v:0", "-map", "0:a?", "-vf",
+        "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280",
+        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "23",
+        "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart",
+        job["output_path"],
+    ]
+    process = await asyncio.create_subprocess_exec(
+        *command, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL
+    )
+    _ACTIVE_JOB_PROCESSES[job["id"]] = process
+    try:
+        while True:
+            if JOB_STORE.cancel_requested(job["id"]):
+                process.terminate()
+                await process.wait()
+                JOB_STORE.finish(job["id"], "cancelled")
+                return
+            try:
+                line = await asyncio.wait_for(process.stdout.readline(), timeout=1.0)
+            except asyncio.TimeoutError:
+                if process.returncode is not None:
+                    break
+                continue
+            if not line:
+                break
+            decoded = line.decode("utf-8", errors="ignore").strip()
+            if decoded.startswith("out_time_ms="):
+                try:
+                    elapsed = int(decoded.split("=", 1)[1]) / 1_000_000
+                    JOB_STORE.update_progress(job["id"], int(elapsed / max(duration, 0.1) * 95))
+                except ValueError:
+                    pass
+        await process.wait()
+        if JOB_STORE.cancel_requested(job["id"]):
+            JOB_STORE.finish(job["id"], "cancelled")
+        elif process.returncode == 0 and Path(job["output_path"]).is_file() and Path(job["output_path"]).stat().st_size > 1000:
+            JOB_STORE.finish(job["id"], "succeeded")
+        else:
+            JOB_STORE.finish(job["id"], "failed", "RENDER_FAILED")
+    except asyncio.CancelledError:
+        if process.returncode is None:
+            process.terminate()
+            try:
+                await asyncio.wait_for(process.wait(), timeout=5)
+            except asyncio.TimeoutError:
+                process.kill()
+                await process.wait()
+        raise
+    except Exception:
+        if process.returncode is None:
+            process.kill()
+            await process.wait()
+        JOB_STORE.finish(job["id"], "failed", "WORKER_ERROR")
+    finally:
+        _ACTIVE_JOB_PROCESSES.pop(job["id"], None)
+
+
+async def _job_worker():
+    while True:
+        job = JOB_STORE.claim_next()
+        if job is None:
+            await asyncio.sleep(0.5)
+            continue
+        await _execute_render_job(job)
+
+
+@app.on_event("startup")
+async def _start_job_worker():
+    JOB_STORE.recover_interrupted()
+    app.state.job_worker_task = asyncio.create_task(_job_worker())
+
+
+@app.on_event("shutdown")
+async def _stop_job_worker():
+    task = getattr(app.state, "job_worker_task", None)
+    if task:
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
+
+@app.post("/api/jobs/render")
+async def enqueue_render_job(
+    video: UploadFile = File(...),
+    start_seconds: float = Form(...),
+    end_seconds: float = Form(...),
+    rights_confirmed: bool = Form(...),
+):
+    if not rights_confirmed:
+        raise HTTPException(400, "Konfirmasikan bahwa kamu memiliki hak atau izin untuk memproses video ini.")
+    suffix = Path(video.filename or "").suffix.lower()
+    if suffix not in ALLOWED_SUFFIXES or (video.content_type and video.content_type not in ALLOWED_VIDEO_TYPES):
+        raise HTTPException(415, "Format video tidak didukung.")
+    if (not math.isfinite(start_seconds) or not math.isfinite(end_seconds)
+            or start_seconds < 0 or end_seconds <= start_seconds or end_seconds - start_seconds > MAX_CLIP_SECONDS):
+        raise HTTPException(400, "Rentang waktu klip tidak valid.")
+    if shutil.which("ffmpeg") is None:
+        raise HTTPException(503, "Mesin FFmpeg belum tersedia.")
+    _ensure_disk_space(MAX_UPLOAD_BYTES)
+    job_id = __import__("uuid").uuid4().hex
+    workdir = JOB_ROOT / job_id
+    workdir.mkdir(parents=True, exist_ok=False)
+    source_path = workdir / f"source{suffix}"
+    output_path = workdir / "NED-Clip-AI.mp4"
+    total = 0
+    try:
+        with source_path.open("wb") as target:
+            while True:
+                chunk = await video.read(1024 * 1024)
+                if not chunk:
+                    break
+                total += len(chunk)
+                _write_upload_chunk(target, chunk, total)
+        if total == 0:
+            raise HTTPException(400, "File video kosong.")
+        source_duration = await run_in_threadpool(_probe_duration, source_path)
+        if source_duration > MAX_SOURCE_SECONDS or end_seconds > source_duration + 0.25:
+            raise HTTPException(400, "Rentang klip melebihi durasi sumber atau video terlalu panjang.")
+        job = JOB_STORE.enqueue("render", source_path, output_path, {
+            "start_seconds": start_seconds, "end_seconds": end_seconds,
+        })
+        return {"status": "queued", "job": _public_job(job)}
+    except Exception:
+        shutil.rmtree(workdir, ignore_errors=True)
+        raise
+    finally:
+        await video.close()
+
+
+@app.get("/api/jobs/{job_id}")
+def get_job_status(job_id: str):
+    job = JOB_STORE.get(job_id)
+    if job is None:
+        raise HTTPException(404, "Pekerjaan tidak ditemukan.")
+    return {"job": _public_job(job)}
+
+
+@app.post("/api/jobs/{job_id}/cancel")
+async def cancel_job(job_id: str):
+    job = JOB_STORE.request_cancel(job_id)
+    if job is None:
+        raise HTTPException(404, "Pekerjaan tidak ditemukan.")
+    process = _ACTIVE_JOB_PROCESSES.get(job_id)
+    if process and process.returncode is None:
+        process.terminate()
+    return {"job": _public_job(JOB_STORE.get(job_id))}
+
+
+@app.get("/api/jobs/{job_id}/download")
+def download_job(job_id: str):
+    job = JOB_STORE.get(job_id)
+    if job is None:
+        raise HTTPException(404, "Pekerjaan tidak ditemukan.")
+    if job["state"] != "succeeded" or not Path(job["output_path"]).is_file():
+        raise HTTPException(409, "Hasil video belum siap diunduh.")
+    return FileResponse(job["output_path"], media_type="video/mp4", filename="NED-Clip-AI.mp4")
 app.mount("/vendor", StaticFiles(directory=ROOT / "web" / "vendor"), name="vendor")
 _cors_origins = [origin.strip() for origin in os.getenv("CORS_ORIGINS", "*").split(",") if origin.strip()]
 app.add_middleware(CORSMiddleware, allow_origins=_cors_origins, allow_credentials=False,
