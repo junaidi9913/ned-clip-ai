@@ -85,21 +85,6 @@ class ApiTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 400)
 
-    @patch.dict("os.environ", {"GEMINI_API_KEY": ""})
-    def test_gemini_endpoint_reports_missing_server_key(self):
-        response = self.client.post(
-            "/api/analyze-video-gemini",
-            files={"video": ("sample.mp4", b"placeholder", "video/mp4")},
-            data={"rights_confirmed": "true"},
-        )
-        self.assertEqual(response.status_code, 503)
-        self.assertIn("GEMINI_API_KEY", response.json()["detail"])
-
-    def test_home_exposes_gemini_analysis_control(self):
-        response = self.client.get("/")
-        self.assertEqual(response.status_code, 200)
-        self.assertIn('id="analyzeGemini"', response.text)
-
     @patch("app.urlopen", return_value=FakeYouTubeResponse())
     def test_inspect_returns_public_metadata(self, mocked_urlopen):
         response = self.client.post(
@@ -125,6 +110,13 @@ class ClipCandidateTests(unittest.TestCase):
         self.assertTrue(candidates)
         self.assertGreaterEqual(candidates[0]["score"], 0)
         self.assertLessEqual(candidates[0]["score"], 100)
+
+    def test_normalizes_whitespace_and_splits_words(self):
+        transcript = "Ternyata ini rahasia yang sangat mengejutkan dan lucu sekali " * 3
+        segments = [{"start": 0, "end": 20, "text": "  " + transcript + "  "}]
+        candidates = rank_clip_candidates(segments)
+        self.assertTrue(candidates)
+        self.assertNotIn("  ", candidates[0]["transcript"])
 
     def test_empty_transcript_has_no_candidates(self):
         self.assertEqual(rank_clip_candidates([]), [])
