@@ -91,33 +91,15 @@ async def analyze(youtube_url:str=Form(...), video:UploadFile=File(...), languag
 @app.post("/api/inspect-youtube")
 async def inspect_youtube(youtube_url: str = Form(...)):
     """Inspect public YouTube metadata only; does not download or transcribe media."""
-    from urllib.parse import urlsplit, parse_qs, urlencode
+    from urllib.parse import urlencode
     from urllib.request import Request, urlopen
     from urllib.error import HTTPError, URLError
+    from youtube_utils import parse_youtube_url
 
-    raw = youtube_url.strip()
     try:
-        parsed = urlsplit(raw)
-    except Exception:
-        raise HTTPException(400, "Format tautan tidak valid.")
-
-    host = (parsed.hostname or "").lower()
-    allowed_hosts = {"youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"}
-    if parsed.scheme != "https" or host not in allowed_hosts:
-        raise HTTPException(400, "Gunakan tautan HTTPS dari youtube.com atau youtu.be.")
-
-    video_id = ""
-    if host == "youtu.be":
-        video_id = parsed.path.strip("/").split("/")[0]
-    elif parsed.path == "/watch":
-        video_id = parse_qs(parsed.query).get("v", [""])[0]
-    elif parsed.path.startswith(("/shorts/", "/embed/")):
-        video_id = parsed.path.split("/")[2] if len(parsed.path.split("/")) > 2 else ""
-
-    if not re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id):
-        raise HTTPException(400, "ID video YouTube tidak dikenali. Periksa kembali tautannya.")
-
-    canonical_url = f"https://www.youtube.com/watch?v={video_id}"
+        video_id, canonical_url = parse_youtube_url(youtube_url)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
     endpoint = "https://www.youtube.com/oembed?" + urlencode({"url": canonical_url, "format": "json"})
     request = Request(endpoint, headers={"User-Agent": "NED-Clip-AI/0.1"})
     try:
