@@ -51,6 +51,37 @@ class PersistentJobStoreTests(unittest.TestCase):
         self.assertEqual(recovered["state"], "queued")
         self.assertEqual(recovered["progress"], 0)
 
+    def test_restart_recovery_preserves_cancel_request(self):
+        job = self.store.enqueue("render", self.source, self.output, {})
+        self.store.claim_next()
+        self.store.request_cancel(job["id"])
+        with self.store._connect() as db:
+            db.execute("UPDATE jobs SET heartbeat_at=? WHERE id=?", (time.time() - 60, job["id"]))
+        self.assertEqual(self.store.recover_interrupted(), {"requeued": 0, "failed": 0})
+        recovered = self.store.get(job["id"])
+        self.assertEqual(recovered["state"], "cancelled")
+        self.assertTrue(recovered["cancel_requested"])
+        self.assertIsNotNone(recovered["finished_at"])
+
+    def test_graceful_shutdown_preserves_cancel_request(self):
+        job = self.store.enqueue("render", self.source, self.output, {})
+        self.store.claim_next()
+        self.store.request_cancel(job["id"])
+        result = self.store.requeue_after_shutdown(job["id"])
+        self.assertEqual(result["state"], "cancelled")
+        self.assertTrue(result["cancel_requested"])
+
+    def test_pending_limit_is_enforced_atomically(self):
+        from job_store import QueueFullError
+        self.store.enqueue("render", self.source, self.output, {}, max_pending=1)
+        with self.assertRaises(QueueFullError):
+            self.store.enqueue("render", self.source, self.output, {}, max_pending=1)
+        self.assertEqual(self.store.pending_count(), 1)
+        claimed = self.store.claim_next()
+        self.assertEqual(claimed["state"], "running")
+        with self.assertRaises(QueueFullError):
+            self.store.enqueue("render", self.source, self.output, {}, max_pending=1)
+
     def test_restart_recovery_fails_missing_input_safely(self):
         job = self.store.enqueue("render", self.root / "missing.mp4", self.output, {})
         self.store.claim_next()
