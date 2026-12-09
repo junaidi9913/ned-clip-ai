@@ -114,6 +114,35 @@ class ClipCandidateTests(unittest.TestCase):
     def test_empty_transcript_has_no_candidates(self):
         self.assertEqual(rank_clip_candidates([]), [])
 
+    def test_malformed_segments_are_ignored(self):
+        segments = [
+            None,
+            {"start": "not-a-time", "end": 20, "text": "bad"},
+            {"start": float("nan"), "end": 20, "text": "bad"},
+            {"start": 5, "end": 4, "text": "reversed"},
+            {"start": 0, "end": 20, "text": "Ternyata ini rahasia yang sangat mengejutkan dan lucu sekali " * 2},
+        ]
+        candidates = rank_clip_candidates(segments)
+        self.assertTrue(candidates)
+        self.assertEqual(candidates[0]["score_type"], "transcript_heuristic")
+
+    def test_candidate_results_are_non_overlapping_and_bounded(self):
+        segments = [
+            {"start": index * 3, "end": index * 3 + 2.8,
+             "text": "Ternyata ini sangat lucu haha dan mengejutkan sekali " * 2}
+            for index in range(20)
+        ]
+        candidates = rank_clip_candidates(segments, target_seconds=30, max_candidates=3)
+        self.assertLessEqual(len(candidates), 3)
+        for left, right in zip(candidates, candidates[1:]):
+            self.assertTrue(left["end"] <= right["start"] or right["end"] <= left["start"])
+
+    def test_rejects_unsafe_candidate_limits(self):
+        with self.assertRaises(ValueError):
+            rank_clip_candidates([], target_seconds=1000)
+        with self.assertRaises(ValueError):
+            rank_clip_candidates([], max_candidates=100)
+
 
 class ClipValidationTests(unittest.TestCase):
     def setUp(self):
