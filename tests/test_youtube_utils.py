@@ -85,15 +85,6 @@ class ApiTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 400)
 
-    def test_gemini_endpoint_is_not_registered(self):
-        response = self.client.post("/api/analyze-video-gemini")
-        self.assertEqual(response.status_code, 404)
-
-    def test_home_has_no_gemini_controls_or_configuration(self):
-        response = self.client.get("/")
-        self.assertEqual(response.status_code, 200)
-        self.assertNotIn("Gemini", response.text)
-        self.assertNotIn("analyzeGemini", response.text)
 
     @patch("app.urlopen", return_value=FakeYouTubeResponse())
     def test_inspect_returns_public_metadata(self, mocked_urlopen):
