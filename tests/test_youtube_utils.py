@@ -114,3 +114,36 @@ class ApiIntegrationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AuthorizedClipApiTests(unittest.TestCase):
+    def setUp(self):
+        self.client = TestClient(ned_app.app)
+
+    def _upload(self, **data):
+        return self.client.post(
+            "/api/create-clip",
+            files={"video": ("sample.mp4", b"not-a-real-video", "video/mp4")},
+            data=data,
+        )
+
+    def test_clip_requires_explicit_rights_confirmation(self):
+        response = self._upload(start_seconds="0", end_seconds="10", rights_confirmed="false")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("izin", response.json()["detail"].lower())
+
+    def test_clip_rejects_invalid_time_range(self):
+        response = self._upload(start_seconds="10", end_seconds="5", rights_confirmed="true")
+        self.assertEqual(response.status_code, 400)
+
+    def test_clip_rejects_overlong_duration(self):
+        response = self._upload(start_seconds="0", end_seconds="181", rights_confirmed="true")
+        self.assertEqual(response.status_code, 400)
+
+    def test_clip_rejects_unsupported_file_type(self):
+        response = self.client.post(
+            "/api/create-clip",
+            files={"video": ("sample.exe", b"not-a-video", "application/octet-stream")},
+            data={"start_seconds": "0", "end_seconds": "10", "rights_confirmed": "true"},
+        )
+        self.assertEqual(response.status_code, 415)
