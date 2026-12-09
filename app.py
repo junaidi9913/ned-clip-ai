@@ -1,84 +1,251 @@
-import os, re, json, uuid, subprocess
+"""NED Clip AI API — metadata inspection and authorized-file clip rendering MVP."""
+import json
+import math
+import os
+import shutil
+import subprocess
+import tempfile
 from pathlib import Path
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException
-from fastapi.staticfiles import StaticFiles
-from faster_whisper import WhisperModel
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+from urllib.error import HTTPError, URLError
 
-ROOT=Path(__file__).parent
-TMP=ROOT/"tmp"; OUT=ROOT/"static"/"clips"
-TMP.mkdir(exist_ok=True); OUT.mkdir(parents=True,exist_ok=True)
-app=FastAPI(title="NED CLIP AI")
-app.mount("/static",StaticFiles(directory=ROOT/"static"),name="static")
+from fastapi import FastAPI, Form, HTTPException, UploadFile, File
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
+from starlette.concurrency import run_in_threadpool
+
+from youtube_utils import parse_youtube_url
+from clip_ai import rank_clip_candidates
+
+ROOT = Path(__file__).parent
+
+
+def _transcribe_audio(audio_path: str, model_name: str):
+    """Load Whisper and consume its lazy segment iterator off the event loop."""
+    from faster_whisper import WhisperModel
+
+    model = WhisperModel(model_name, device="cpu", compute_type="int8")
+    segments_iter, info = model.transcribe(audio_path, beam_size=1, vad_filter=True)
+    segments = [
+        {"start": round(float(segment.start), 2),
+         "end": round(float(segment.end), 2),
+         "text": segment.text.strip()}
+        for segment in segments_iter
+        if segment.text.strip()
+    ]
+    return segments, getattr(info, "language", "unknown")
+
+WEB_INDEX = ROOT / "web" / "index.html"
+MAX_UPLOAD_BYTES = 500 * 1024 * 1024
+MAX_CLIP_SECONDS = 180
+ALLOWED_VIDEO_TYPES = {"video/mp4", "video/quicktime", "video/webm", "video/x-matroska", "application/octet-stream"}
+ALLOWED_SUFFIXES = {".mp4", ".mov", ".m4v", ".webm", ".mkv"}
+
+app = FastAPI(title="NED Clip AI")
+_cors_origins = [origin.strip() for origin in os.getenv("CORS_ORIGINS", "*").split(",") if origin.strip()]
+app.add_middleware(CORSMiddleware, allow_origins=_cors_origins, allow_credentials=False,
+                   allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
+
 
 @app.get("/health")
-def health(): return {"status":"ok","app":"NED CLIP AI"}
+def health():
+    return {"status": "ok", "app": "NED Clip AI"}
+
 
 @app.get("/")
 def home():
-    from fastapi.responses import FileResponse
-    return FileResponse(ROOT/"static"/"index.html")
+    return FileResponse(WEB_INDEX)
 
-def ffmpeg(args):
-    p=subprocess.run(["ffmpeg","-hide_banner","-loglevel","error","-y"]+args,capture_output=True,text=True)
-    if p.returncode: raise RuntimeError((p.stderr or "FFmpeg error")[-1200:])
 
-def score_text(text, priorities):
-    t=text.lower()
-    terms={"hook":["pernahkah","bayangkan","ternyata","tahukah","apa jadinya","bagaimana jika","inilah"],"conflict":["masalah","tetapi","namun","gagal","kehilangan","berbeda","melawan","konflik","sayangnya"],"reveal":["rahasia","fakta","ternyata","terungkap","mengejutkan","tidak disangka","penyebab"],"payoff":["akhirnya","kesimpulannya","itulah","berhasil","jawabannya","sebab itulah"]}
-    score=min(len(re.findall(r"\w+",t))/22,4)
-    for p in priorities: score += sum(1.7 for term in terms.get(p,[]) if term in t)
-    if "?" in text: score+=0.7
-    if len(text)>180: score+=0.5
-    return score
-
-@app.post("/api/analyze")
-async def analyze(youtube_url:str=Form(...), video:UploadFile=File(...), language:str=Form("id"), max_clips:int=Form(10), duration:str=Form("30,60"), priorities:str=Form("[]")):
-    if not re.match(r"^https?://(www\.)?(youtube\.com|youtu\.be)/",youtube_url): raise HTTPException(400,"Tautan YouTube tidak valid.")
-    if not video.filename.lower().endswith((".mp4",".mov",".mkv",".webm",".m4v")): raise HTTPException(400,"Format video belum didukung.")
-    try: lo,hi=[int(x) for x in duration.split(",")]
-    except: raise HTTPException(400,"Rentang durasi tidak valid.")
-    if not (15<=lo<=hi<=300 and 1<=max_clips<=30): raise HTTPException(400,"Pengaturan klip tidak valid.")
-    try: pr=json.loads(priorities)
-    except: pr=["hook","conflict","reveal","payoff"]
-    job=uuid.uuid4().hex; src=TMP/(job+Path(video.filename).suffix.lower()); wav=TMP/(job+".wav")
+@app.post("/api/inspect-youtube")
+async def inspect_youtube(youtube_url: str = Form(...)):
+    """Inspect public YouTube metadata only; never downloads video bytes."""
     try:
-        size=0
-        with src.open("wb") as f:
-            while chunk:=await video.read(1024*1024):
-                size+=len(chunk)
-                if size>1_500_000_000: raise HTTPException(413,"File terlalu besar (maksimum starter 1.5 GB).")
-                f.write(chunk)
-        ffmpeg(["-i",str(src),"-vn","-ac","1","-ar","16000",str(wav)])
-        model=WhisperModel(os.getenv("WHISPER_MODEL","base"),device="cpu",compute_type="int8")
-        lang=None if language=="auto" else language
-        segs,_=model.transcribe(str(wav),language=lang,vad_filter=True,word_timestamps=False)
-        rows=[s for s in segs if s.text.strip()]
-        candidates=[]
-        for i,s in enumerate(rows):
-            start=s.start; end=start; parts=[]
-            for t in rows[i:]:
-                if t.end-start>hi: break
-                end=t.end; parts.append(t.text.strip())
-                if end-start>=lo:
-                    txt=" ".join(parts); candidates.append((score_text(txt,pr),start,end,txt)); break
-        candidates.sort(reverse=True); chosen=[]
-        for c in candidates:
-            if all(c[2]<=x[1] or c[1]>=x[2] for x in chosen): chosen.append(c)
-            if len(chosen)>=max_clips: break
-        if not chosen: raise RuntimeError("Belum ada segmen cukup panjang untuk durasi tersebut.")
-        result=[]
-        for n,(_,start,end,txt) in enumerate(sorted(chosen,key=lambda x:x[1]),1):
-            name=f"{job}_{n}.mp4"; dest=OUT/name
-            srt=TMP/f"{job}_{n}.srt"
-            def stamp(v):
-                ms=int(v*1000); h=ms//3600000; m=(ms%3600000)//60000; sec=(ms%60000)//1000; milli=ms%1000
-                return f"{h:02}:{m:02}:{sec:02},{milli:03}"
-            srt.write_text(f"1\n{stamp(0)} --> {stamp(end-start)}\n{txt}\n",encoding="utf-8")
-            ffmpeg(["-ss",str(start),"-i",str(src),"-t",str(end-start),"-vf",f"scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,subtitles={srt.as_posix()}:force_style='FontSize=18,Outline=2,Alignment=2'","-c:v","libx264","-preset","veryfast","-c:a","aac","-movflags","+faststart",str(dest)])
-            result.append({"title":txt[:100],"start":f"{start:.1f}s","end":f"{end:.1f}s","url":f"/static/clips/{name}"})
-        return {"message":f"Selesai: {len(result)} klip dibuat. Pemilihan momen memakai skor transkrip dan kata kunci; periksa hasilnya sebelum dipublikasikan.","clips":result}
-    except HTTPException: raise
-    except Exception as e: raise HTTPException(500,f"Proses gagal: {e}")
+        video_id, canonical_url = parse_youtube_url(youtube_url)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    endpoint = "https://www.youtube.com/oembed?" + urlencode({"url": canonical_url, "format": "json"})
+    request = Request(endpoint, headers={"User-Agent": "NED-Clip-AI/0.1"})
+    try:
+        with urlopen(request, timeout=10) as response:
+            metadata = json.loads(response.read(1_000_000).decode("utf-8"))
+    except HTTPError as exc:
+        if exc.code in (401, 403, 404):
+            raise HTTPException(404, "Metadata video tidak tersedia. Video mungkin privat, dihapus, atau membatasi embed.") from exc
+        raise HTTPException(502, "YouTube belum dapat memberikan metadata. Coba lagi nanti.") from exc
+    except (URLError, TimeoutError, ValueError) as exc:
+        raise HTTPException(502, "Tidak dapat menghubungi layanan metadata YouTube saat ini.") from exc
+    return {
+        "status": "metadata_ready", "video_id": video_id, "canonical_url": canonical_url,
+        "title": metadata.get("title", "Judul tidak tersedia"),
+        "author": metadata.get("author_name", "Kanal tidak tersedia"),
+        "thumbnail_url": metadata.get("thumbnail_url"),
+        "message": "Tautan berhasil diperiksa. Untuk membuat klip, unggah file video yang kamu miliki atau yang diberikan pemiliknya.",
+        "next_step": "authorized_media_upload",
+    }
+
+
+@app.post("/api/create-clip")
+async def create_clip(
+    video: UploadFile = File(...),
+    start_seconds: float = Form(...),
+    end_seconds: float = Form(...),
+    rights_confirmed: bool = Form(...),
+    subtitles_json: str = Form("[]"),
+):
+    """Render a short vertical MP4 from a user-supplied, authorized video file."""
+    if not rights_confirmed:
+        raise HTTPException(400, "Konfirmasikan bahwa kamu memiliki hak atau izin untuk memproses video ini.")
+    suffix = Path(video.filename or "").suffix.lower()
+    if suffix not in ALLOWED_SUFFIXES or (video.content_type and video.content_type not in ALLOWED_VIDEO_TYPES):
+        raise HTTPException(415, "Format video tidak didukung. Gunakan MP4, MOV, M4V, WEBM, atau MKV.")
+    if (
+        not math.isfinite(start_seconds)
+        or not math.isfinite(end_seconds)
+        or start_seconds < 0
+        or end_seconds <= start_seconds
+    ):
+        raise HTTPException(400, "Waktu awal dan akhir klip tidak valid.")
+    duration = end_seconds - start_seconds
+    if duration > MAX_CLIP_SECONDS:
+        raise HTTPException(400, f"Durasi satu klip maksimal {MAX_CLIP_SECONDS} detik.")
+    if shutil.which("ffmpeg") is None:
+        raise HTTPException(503, "Mesin FFmpeg belum tersedia pada server ini.")
+    workdir = tempfile.mkdtemp(prefix="ned-clip-")
+    source_path = Path(workdir) / f"source{suffix}"
+    output_path = Path(workdir) / "ned-clip-vertical.mp4"
+    total = 0
+    try:
+        with source_path.open("wb") as target:
+            while True:
+                chunk = await video.read(1024 * 1024)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > MAX_UPLOAD_BYTES:
+                    raise HTTPException(413, "Ukuran video maksimal 500 MB.")
+                target.write(chunk)
+        if total == 0:
+            raise HTTPException(400, "File video kosong.")
+        try:
+            subtitle_segments = json.loads(subtitles_json or "[]")
+        except json.JSONDecodeError as exc:
+            raise HTTPException(400, "Data subtitle tidak valid.") from exc
+        if not isinstance(subtitle_segments, list) or len(subtitle_segments) > 5000:
+            raise HTTPException(400, "Data subtitle tidak valid atau terlalu banyak.")
+        subtitle_path = Path(workdir) / "captions.srt"
+        subtitle_lines = []
+        def srt_time(seconds):
+            millis = max(0, int(round(seconds * 1000)))
+            hours, remainder = divmod(millis, 3600000)
+            minutes, remainder = divmod(remainder, 60000)
+            secs, millis = divmod(remainder, 1000)
+            return f"{hours:02}:{minutes:02}:{secs:02},{millis:03}"
+        index = 1
+        for item in subtitle_segments:
+            if not isinstance(item, dict):
+                continue
+            try:
+                seg_start, seg_end = float(item.get("start", 0)), float(item.get("end", 0))
+                caption = str(item.get("text", "")).replace("-->", "→").replace("\r", " ").replace("\n", " ").strip()
+            except (TypeError, ValueError):
+                continue
+            if not math.isfinite(seg_start) or not math.isfinite(seg_end):
+                continue
+            clip_start, clip_end = max(seg_start, start_seconds), min(seg_end, end_seconds)
+            if not caption or clip_end <= clip_start:
+                continue
+            subtitle_lines.extend([str(index), f"{srt_time(clip_start-start_seconds)} --> {srt_time(clip_end-start_seconds)}", caption[:300], ""])
+            index += 1
+        has_subtitles = bool(subtitle_lines)
+        if has_subtitles:
+            subtitle_path.write_text("\n".join(subtitle_lines), encoding="utf-8")
+        video_filter = "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280"
+        if has_subtitles:
+            escaped = str(subtitle_path).replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
+            video_filter += f",subtitles='{escaped}':force_style='FontName=Arial,FontSize=18,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=100'"
+        command = [
+            "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+            "-ss", str(start_seconds), "-i", str(source_path), "-t", str(duration),
+            "-map", "0:v:0", "-map", "0:a?", "-vf", video_filter,
+            "-c:v", "libx264", "-preset", "ultrafast", "-crf", "23",
+            "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart",
+            str(output_path),
+        ]
+        result = await run_in_threadpool(subprocess.run, command, capture_output=True, text=True, timeout=240)
+        if result.returncode != 0 or not output_path.exists() or output_path.stat().st_size == 0:
+            raise HTTPException(422, "Video gagal diproses. Periksa file sumber dan rentang waktunya.")
+        return FileResponse(
+            output_path, media_type="video/mp4", filename="NED-Clip-AI.mp4",
+            background=BackgroundTask(shutil.rmtree, workdir, ignore_errors=True),
+        )
+    except HTTPException:
+        shutil.rmtree(workdir, ignore_errors=True)
+        raise
+    except subprocess.TimeoutExpired as exc:
+        shutil.rmtree(workdir, ignore_errors=True)
+        raise HTTPException(504, "Proses rendering melewati batas waktu. Coba klip yang lebih pendek.") from exc
+    except Exception:
+        shutil.rmtree(workdir, ignore_errors=True)
+        raise
     finally:
-        for p in (src,wav):
-            if p.exists(): p.unlink()
+        await video.close()
+
+
+@app.post("/api/analyze-video")
+async def analyze_video(video: UploadFile = File(...), rights_confirmed: bool = Form(...)):
+    """Transcribe an authorized uploaded file and suggest timestamp windows."""
+    if not rights_confirmed:
+        raise HTTPException(400, "Konfirmasikan bahwa kamu memiliki hak atau izin untuk memproses video ini.")
+    suffix = Path(video.filename or "").suffix.lower()
+    if suffix not in ALLOWED_SUFFIXES or (video.content_type and video.content_type not in ALLOWED_VIDEO_TYPES):
+        raise HTTPException(415, "Format video tidak didukung.")
+    if shutil.which("ffmpeg") is None:
+        raise HTTPException(503, "FFmpeg belum tersedia pada server ini.")
+    workdir = tempfile.mkdtemp(prefix="ned-analyze-")
+    source_path = Path(workdir) / f"source{suffix}"
+    audio_path = Path(workdir) / "audio.wav"
+    total = 0
+    try:
+        with source_path.open("wb") as target:
+            while True:
+                chunk = await video.read(1024 * 1024)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > MAX_UPLOAD_BYTES:
+                    raise HTTPException(413, "Ukuran video maksimal 500 MB.")
+                target.write(chunk)
+        if total == 0:
+            raise HTTPException(400, "File video kosong.")
+        extract_command = [
+            "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+            "-i", str(source_path), "-vn", "-ac", "1", "-ar", "16000",
+            str(audio_path),
+        ]
+        extract = await run_in_threadpool(
+            subprocess.run, extract_command, capture_output=True, text=True, timeout=240
+        )
+        if extract.returncode != 0 or not audio_path.exists():
+            raise HTTPException(422, "Audio video tidak dapat dibaca.")
+        segments, language = await run_in_threadpool(_transcribe_audio, str(audio_path), os.getenv("WHISPER_MODEL", "tiny"))
+        if not segments:
+            raise HTTPException(422, "Ucapan tidak terdeteksi. Pastikan video memiliki audio yang jelas.")
+        return {
+            "status": "analysis_ready",
+            "language": language,
+            "segments": segments,
+            "candidates": rank_clip_candidates(segments),
+            "message": "Transkripsi selesai. Skor kandidat adalah heuristik, bukan jaminan viral.",
+        }
+    except HTTPException:
+        raise
+    except subprocess.TimeoutExpired as exc:
+        raise HTTPException(504, "Analisis melewati batas waktu. Coba file lebih pendek.") from exc
+    except Exception as exc:
+        raise HTTPException(503, "Mesin transkripsi gagal dijalankan. Coba ulang atau gunakan file yang lebih pendek.") from exc
+    finally:
+        shutil.rmtree(workdir,ignore_errors=True)
+        await video.close()

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>NED Clip AI FFmpeg WebAssembly smoke test</title></head>
+<body>
+<p id="status">Loading FFmpeg WebAssembly and testing MP4 overlay export…</p>
+<script type="module">
+window.__nedSmoke={done:false,ok:false};
+(async()=>{
+ let ff=null;
+ try{
+  const {FFmpeg}=await import('https://esm.sh/@ffmpeg/ffmpeg@0.12.10');
+  const {toBlobURL}=await import('https://esm.sh/@ffmpeg/util@0.12.2');
+  ff=new FFmpeg();
+  await ff.load({
+   classWorkerURL:new URL('../web/vendor/ffmpeg-worker.js',import.meta.url).href,
+   coreURL:'https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm/ffmpeg-core.js',
+   wasmURL:await toBlobURL('https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd/ffmpeg-core.wasm','application/wasm')
+  });
+  const base=new Uint8Array(await (await fetch('./smoke-base.mp4')).arrayBuffer());
+  await ff.writeFile('smoke-base.mp4',base);
+  const canvas=document.createElement('canvas');canvas.width=160;canvas.height=80;
+  const ctx=canvas.getContext('2d');ctx.fillStyle='rgba(255,0,0,.85)';ctx.fillRect(0,0,160,80);
+  const png=await new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error('Canvas PNG encoding failed')),'image/png'));
+  await ff.writeFile('smoke-caption.png',new Uint8Array(await png.arrayBuffer()));
+  await ff.exec([
+   '-i','smoke-base.mp4','-i','smoke-caption.png',
+   '-filter_complex','[1:v]format=rgba[cap];[0:v][cap]overlay=0:10:eof_action=repeat[v]',
+   '-map','[v]','-an','-t','1','-c:v','libx264','-preset','ultrafast','-pix_fmt','yuv420p',
+   '-movflags','+faststart','smoke-output.mp4'
+  ]);
+  const result=await ff.readFile('smoke-output.mp4');
+  if(!result||result.length<1000)throw new Error('FFmpeg WebAssembly returned an empty or invalid MP4');
+  document.getElementById('status').textContent='PASS: browser FFmpeg WebAssembly exported '+result.length+' bytes.';
+  window.__nedSmoke={done:true,ok:true,bytes:result.length};
+ }catch(error){
+  document.getElementById('status').textContent='FAIL: '+(error?.stack||error?.message||String(error));
+  window.__nedSmoke={done:true,ok:false,error:error?.stack||error?.message||String(error)};
+ }finally{if(ff){try{await ff.terminate()}catch{}}}
+})();
+</script>
+</body>
+</html>

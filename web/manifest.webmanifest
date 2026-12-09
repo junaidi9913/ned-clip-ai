@@ -1,0 +1,11 @@
+{
+  "name": "NED Clip AI Local Auto Editor",
+  "short_name": "NED Clip AI",
+  "lang": "id",
+  "start_url": "./local-editor.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b0913",
+  "theme_color": "#100b24",
+  "description": "AI editor video lokal di perangkat Android"
+}
