@@ -34,5 +34,9 @@ jobs:
           node --check /tmp/ned-clip-ai.js
       - name: Test YouTube URL validation and API
         run: python -m unittest discover -s tests -v
+      - name: Test Cloudflare Worker URL validation
+        run: node --test tests/worker.test.js
+      - name: Check Cloudflare Pages static entry
+        run: cmp -s index.html web/index.html
       - name: Build backend Docker image
         run: docker build -t ned-clip-ai:test .
