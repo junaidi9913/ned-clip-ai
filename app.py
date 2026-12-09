@@ -146,7 +146,10 @@ async def _execute_render_job(job):
     try:
         while True:
             if JOB_STORE.cancel_requested(job["id"]):
-                process.terminate()
+                try:
+                    process.terminate()
+                except ProcessLookupError:
+                    pass
                 await process.wait()
                 JOB_STORE.finish(job["id"], "cancelled")
                 return
@@ -155,6 +158,7 @@ async def _execute_render_job(job):
             except asyncio.TimeoutError:
                 if process.returncode is not None:
                     break
+                JOB_STORE.touch(job["id"])
                 continue
             if not line:
                 break
@@ -174,7 +178,10 @@ async def _execute_render_job(job):
             JOB_STORE.finish(job["id"], "failed", "RENDER_FAILED")
     except asyncio.CancelledError:
         if process.returncode is None:
-            process.terminate()
+            try:
+                process.terminate()
+            except ProcessLookupError:
+                pass
             try:
                 await asyncio.wait_for(process.wait(), timeout=5)
             except asyncio.TimeoutError:
