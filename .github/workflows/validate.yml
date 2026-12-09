@@ -50,7 +50,7 @@ jobs:
           node --input-type=module --check < web/vendor/ffmpeg-const.js
           node --input-type=module --check < web/vendor/ffmpeg-errors.js
           grep -q 'overlay=' web/local-editor.html
-          grep -Fq 'fullText.match(/\\S+/g)' web/local-editor.html
+          grep -Fq 'fullText.match(/\S+/g)' web/local-editor.html
           ! grep -q 'subtitles=' web/local-editor.html
       - name: Smoke-test FFmpeg overlay filter
         run: |
