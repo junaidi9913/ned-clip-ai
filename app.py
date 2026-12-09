@@ -6,6 +6,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -24,11 +25,17 @@ from clip_ai import rank_clip_candidates
 ROOT = Path(__file__).parent
 
 
-def _transcribe_audio(audio_path: str, model_name: str):
-    """Load Whisper and consume its lazy segment iterator off the event loop."""
+@lru_cache(maxsize=1)
+def _get_whisper_model(model_name: str):
+    """Keep one CPU Whisper model warm instead of reloading it for every request."""
     from faster_whisper import WhisperModel
 
-    model = WhisperModel(model_name, device="cpu", compute_type="int8")
+    return WhisperModel(model_name, device="cpu", compute_type="int8")
+
+
+def _transcribe_audio(audio_path: str, model_name: str):
+    """Consume Whisper's lazy segment iterator off the event loop."""
+    model = _get_whisper_model(model_name)
     segments_iter, info = model.transcribe(audio_path, beam_size=1, vad_filter=True)
     segments = [
         {"start": round(float(segment.start), 2),
