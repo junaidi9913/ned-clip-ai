@@ -1,0 +1,46 @@
+name: Validate NED Clip AI
+
+on:
+  push:
+    branches: [main, feat/youtube-link-first-mvp]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ned-clip-ai-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Install API test dependencies
+        run: python -m pip install fastapi==0.115.12 python-multipart==0.0.20 httpx==0.28.1
+      - name: Check Python syntax
+        run: python -m py_compile app.py youtube_utils.py clip_ai.py
+      - name: Check frontend JavaScript syntax
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path("web/index.html").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script>(.*?)</script>", html, flags=re.S)
+          if not scripts:
+              raise SystemExit("No inline JavaScript block found")
+          Path("/tmp/ned-clip-ai.js").write_text("\n".join(scripts), encoding="utf-8")
+          PY
+          node --check /tmp/ned-clip-ai.js
+      - name: Test API and clip ranking
+        run: python -m unittest discover -s tests -v
+      - name: Build backend Docker image
+        run: docker build -t ned-clip-ai:test .

@@ -1,5 +1,10 @@
 __pycache__/
-*.pyc
-tmp/
-static/clips/*
+*.py[cod]
 .env
+.venv/
+venv/
+.tmp/
+tmp/
+*.mp4
+*.wav
+*.srt
