@@ -11,7 +11,6 @@ from urllib.error import HTTPError, URLError
 
 from fastapi import FastAPI, Form, HTTPException, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
@@ -20,8 +19,25 @@ from youtube_utils import parse_youtube_url
 from clip_ai import rank_clip_candidates
 
 ROOT = Path(__file__).parent
-STATIC_DIR = ROOT / "static"
-STATIC_DIR.mkdir(exist_ok=True)
+
+
+def _transcribe_audio(audio_path: str, model_name: str):
+    """Load Whisper and consume its lazy segment iterator off the event loop."""
+    from faster_whisper import WhisperModel
+
+    model = WhisperModel(model_name, device="cpu", compute_type="int8")
+    segments_iter, info = model.transcribe(audio_path, beam_size=1, vad_filter=True)
+    segments = [
+        {"start": round(float(segment.start), 2),
+         "end": round(float(segment.end), 2),
+         "text": segment.text.strip()}
+        for segment in segments_iter
+        if segment.text.strip()
+    ]
+    return segments, getattr(info, "language", "unknown")
+
+ROOT = Path(__file__).parent
+WEB_INDEX = ROOT / "web" / "index.html"
 MAX_UPLOAD_BYTES = 500 * 1024 * 1024
 MAX_CLIP_SECONDS = 180
 ALLOWED_VIDEO_TYPES = {"video/mp4", "video/quicktime", "video/webm", "video/x-matroska", "application/octet-stream"}
@@ -31,7 +47,6 @@ app = FastAPI(title="NED Clip AI")
 _cors_origins = [origin.strip() for origin in os.getenv("CORS_ORIGINS", "*").split(",") if origin.strip()]
 app.add_middleware(CORSMiddleware, allow_origins=_cors_origins, allow_credentials=False,
                    allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
-app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
 @app.get("/health")
@@ -41,7 +56,7 @@ def health():
 
 @app.get("/")
 def home():
-    return FileResponse(STATIC_DIR / "index.html")
+    return FileResponse(WEB_INDEX)
 
 
 @app.post("/api/inspect-youtube")
@@ -129,7 +144,7 @@ async def create_clip(
                 continue
             try:
                 seg_start, seg_end = float(item.get("start", 0)), float(item.get("end", 0))
-                caption = str(item.get("text", "")).replace("-->", "→").replace("\\n", " ").strip()
+                caption = str(item.get("text", "")).replace("-->", "→").replace("\r", " ").replace("\n", " ").strip()
             except (TypeError, ValueError):
                 continue
             clip_start, clip_end = max(seg_start, start_seconds), min(seg_end, end_seconds)
@@ -139,7 +154,7 @@ async def create_clip(
             index += 1
         has_subtitles = bool(subtitle_lines)
         if has_subtitles:
-            subtitle_path.write_text("\\n".join(subtitle_lines), encoding="utf-8")
+            subtitle_path.write_text("\n".join(subtitle_lines), encoding="utf-8")
         video_filter = "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280"
         if has_subtitles:
             escaped = str(subtitle_path).replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
@@ -201,13 +216,22 @@ async def analyze_video(video: UploadFile = File(...), rights_confirmed: bool = 
         if total == 0: raise HTTPException(400, "File video kosong.")
         extract = await run_in_threadpool(subprocess.run, ["ffmpeg","-hide_banner","-loglevel","error","-y","-i",str(source_path),"-vn","-ac","1","-ar","16000",str(audio_path)], capture_output=True, text=True, timeout=240)
         if extract.returncode != 0 or not audio_path.exists(): raise HTTPException(422, "Audio video tidak dapat dibaca.")
-        model = WhisperModel(os.getenv("WHISPER_MODEL","tiny"), device="cpu", compute_type="int8")
-        segments_iter, info = await run_in_threadpool(model.transcribe, str(audio_path), beam_size=1, vad_filter=True)
-        segments=[{"start":round(float(s.start),2),"end":round(float(s.end),2),"text":s.text.strip()} for s in segments_iter if s.text.strip()]
-        if not segments: raise HTTPException(422, "Ucapan tidak terdeteksi. Pastikan video memiliki audio yang jelas.")
-        return {"status":"analysis_ready","language":getattr(info,"language","unknown"),"segments":segments,"candidates":rank_clip_candidates(segments),"message":"Transkripsi selesai. Skor kandidat adalah heuristik, bukan jaminan viral."}
-    except HTTPException: raise
-    except subprocess.TimeoutExpired as exc: raise HTTPException(504,"Analisis melewati batas waktu. Coba file lebih pendek.") from exc
+        segments, language = await run_in_threadpool(_transcribe_audio, str(audio_path), os.getenv("WHISPER_MODEL", "tiny"))
+        if not segments:
+            raise HTTPException(422, "Ucapan tidak terdeteksi. Pastikan video memiliki audio yang jelas.")
+        return {
+            "status": "analysis_ready",
+            "language": language,
+            "segments": segments,
+            "candidates": rank_clip_candidates(segments),
+            "message": "Transkripsi selesai. Skor kandidat adalah heuristik, bukan jaminan viral.",
+        }
+    except HTTPException:
+        raise
+    except subprocess.TimeoutExpired as exc:
+        raise HTTPException(504, "Analisis melewati batas waktu. Coba file lebih pendek.") from exc
+    except Exception as exc:
+        raise HTTPException(503, "Mesin transkripsi gagal dijalankan. Coba ulang atau gunakan file yang lebih pendek.") from exc
     finally:
         shutil.rmtree(workdir,ignore_errors=True)
         await video.close()
