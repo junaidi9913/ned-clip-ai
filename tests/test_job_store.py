@@ -1,4 +1,5 @@
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -42,6 +43,8 @@ class PersistentJobStoreTests(unittest.TestCase):
     def test_restart_recovery_requeues_running_job(self):
         job = self.store.enqueue("render", self.source, self.output, {})
         self.store.claim_next()
+        with self.store._connect() as db:
+            db.execute("UPDATE jobs SET heartbeat_at=? WHERE id=?", (time.time() - 60, job["id"]))
         restarted = JobStore(self.db)
         self.assertEqual(restarted.recover_interrupted(), {"requeued": 1, "failed": 0})
         recovered = restarted.get(job["id"])
@@ -51,10 +54,27 @@ class PersistentJobStoreTests(unittest.TestCase):
     def test_restart_recovery_fails_missing_input_safely(self):
         job = self.store.enqueue("render", self.root / "missing.mp4", self.output, {})
         self.store.claim_next()
+        with self.store._connect() as db:
+            db.execute("UPDATE jobs SET heartbeat_at=? WHERE id=?", (time.time() - 60, job["id"]))
         self.assertEqual(self.store.recover_interrupted(), {"requeued": 0, "failed": 1})
         failed = self.store.get(job["id"])
         self.assertEqual(failed["state"], "failed")
         self.assertEqual(failed["error_code"], "INPUT_MISSING")
+
+
+    def test_live_worker_heartbeat_is_not_recovered_by_second_server(self):
+        job = self.store.enqueue("render", self.source, self.output, {})
+        self.store.claim_next()
+        restarted = JobStore(self.db)
+        self.assertEqual(restarted.recover_interrupted(), {"requeued": 0, "failed": 0})
+        self.assertEqual(restarted.get(job["id"])["state"], "running")
+
+    def test_graceful_shutdown_requeues_running_job_immediately(self):
+        job = self.store.enqueue("render", self.source, self.output, {})
+        self.store.claim_next()
+        restarted = JobStore(self.db)
+        self.assertEqual(restarted.requeue_after_shutdown(job["id"])["state"], "queued")
+        self.assertEqual(restarted.claim_next()["id"], job["id"])
 
     def test_terminal_state_validation(self):
         job = self.store.enqueue("render", self.source, self.output, {})
