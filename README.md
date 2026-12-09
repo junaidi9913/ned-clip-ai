@@ -9,14 +9,15 @@ This branch provides YouTube public-metadata inspection, speech transcription, h
 - Validates HTTPS YouTube watch, Shorts, embed, and youtu.be links.
 - Reads public title, channel name, and thumbnail through YouTube oEmbed.
 - Accepts a user-supplied video file (MP4, MOV, M4V, WEBM, MKV) after an explicit rights confirmation.
-- Transcribes authorized uploads and suggests timestamp windows with faster-whisper.\n- Cuts a user-selected time range (maximum 180 seconds) and renders a vertical 9:16 MP4 using FFmpeg.
+- Transcribes authorized uploads with faster-whisper and suggests timestamp windows using transcript heuristics.
+- Burns synchronized subtitles from the transcript into the selected clip.
+- Cuts a selected time range (maximum 180 seconds) and renders a vertical 9:16 MP4 using FFmpeg.
 - The browser exposes an MP4 download link for saving to an Android device.
 
 ### Not implemented yet
-- It does not automatically download video bytes from YouTube.
-- It does not yet transcribe speech or automatically identify the best moments.
-- It does not yet generate animated subtitles or AI-based viral scores.
-- The first renderer uses manually entered start/end timestamps; automatic clip selection is a later milestone.
+- It does not fetch video bytes from a YouTube URL; the creator-provided/original video file must be uploaded.
+- Candidate ranking is a lightweight transcript heuristic, not multimodal understanding or a prediction/guarantee of virality.
+- The user must choose one suggested timestamp window before rendering.
 
 ## Authorized source policy
 Only process source files that the user owns or is authorized to process. The user must have permission for editing/derivative clips and commercial use where relevant. A creator's permission to make clips does not automatically grant rights to third-party music or footage embedded in the video. This app does not bypass YouTube download restrictions; use an original file supplied by the creator or another permitted file source.
