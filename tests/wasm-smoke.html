@@ -13,7 +13,7 @@ window.__nedSmoke={done:false,ok:false};
   ff=new FFmpeg();
   await ff.load({
    classWorkerURL:new URL('../web/vendor/ffmpeg-worker.js',import.meta.url).href,
-   coreURL:await toBlobURL('https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd/ffmpeg-core.js','text/javascript'),
+   coreURL:'https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm/ffmpeg-core.js',
    wasmURL:await toBlobURL('https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd/ffmpeg-core.wasm','application/wasm')
   });
   const base=new Uint8Array(await (await fetch('./smoke-base.mp4')).arrayBuffer());
