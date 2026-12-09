@@ -4,7 +4,7 @@
 - Standalone browser editor at `web/local-editor.html`.
 - PWA manifest and app-shell service worker.
 - Link from the existing app to the local editor.
-- Local file processing: FFmpeg.wasm extracts audio; Transformers.js / Whisper transcribes it with word timestamps; a transcript heuristic selects one segment; browser Canvas creates styled transparent subtitle cards; FFmpeg.wasm overlays those cards and renders a vertical MP4.
+- Local file processing: the editor first runs an in-browser smoke test of the loaded FFmpeg WebAssembly overlay filter, then FFmpeg.wasm extracts audio; Transformers.js / Whisper transcribes it with word timestamps; a transcript heuristic selects one segment; browser Canvas creates styled transparent subtitle cards; FFmpeg.wasm overlays those cards and renders a vertical MP4.
 - Four subtitle looks: Viral Fast Cut, Cinematic, Funny Meme, and Knowledge.
 
 ## Important boundaries
@@ -12,7 +12,7 @@
 - The browser needs internet access on first use to download JavaScript packages, FFmpeg WebAssembly core, and the Whisper model. Browser cache may retain assets; fully offline first-run is not promised.
 - Video bytes are processed in browser memory and are not uploaded to the NED API by this page. Third-party package/model assets are downloaded from their respective CDNs/model host.
 - Current AI selection uses transcript heuristics, not visual scene understanding. It cannot reliably identify facial expressions, visual jokes, action, or scene context.
-- Current output is one selected clip with original audio, vertical crop, and phrase-level graphic subtitles. Context-aware sound effects, licensed music selection, scene-driven zoom, and multi-clip montage are not implemented yet.
+- Current output is one selected clip with original audio, vertical crop, and phrase-level graphic subtitles with highlighted final words. Context-aware sound effects, licensed music selection, scene-driven zoom, and multi-clip montage are not implemented yet.
 - Beta caps source files at 100 MB and duration at 10 minutes. Even smaller files can fail on low-memory phones.
 - Model load and transcription can be slow. Keep test clips short and use a modern Android Chromium browser.
 - This is a prototype; do not claim production readiness until tested on target Android hardware.
