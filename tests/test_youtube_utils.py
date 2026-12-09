@@ -222,5 +222,36 @@ class ClipValidationTests(unittest.TestCase):
             self.assertIn(b"ftyp", response.content[:32])
 
 
+
+class ResourceGuardTests(unittest.IsolatedAsyncioTestCase):
+    async def test_capacity_timeout_returns_retryable_503(self):
+        import asyncio
+        original_semaphore = ned_app._MEDIA_SEMAPHORE
+        original_timeout = ned_app.CAPACITY_WAIT_SECONDS
+        ned_app._MEDIA_SEMAPHORE = asyncio.Semaphore(0)
+        ned_app.CAPACITY_WAIT_SECONDS = 0.01
+        try:
+            with self.assertRaises(ned_app.HTTPException) as caught:
+                await ned_app._acquire_slot(ned_app._MEDIA_SEMAPHORE, "video")
+            self.assertEqual(caught.exception.status_code, 503)
+            self.assertEqual(caught.exception.headers["Retry-After"], "15")
+        finally:
+            ned_app._MEDIA_SEMAPHORE = original_semaphore
+            ned_app.CAPACITY_WAIT_SECONDS = original_timeout
+
+    def test_upload_chunk_rejects_size_over_limit(self):
+        import io
+        with self.assertRaises(ned_app.HTTPException) as caught:
+            ned_app._write_upload_chunk(io.BytesIO(), b"x", ned_app.MAX_UPLOAD_BYTES + 1)
+        self.assertEqual(caught.exception.status_code, 413)
+
+    @patch("app.shutil.disk_usage")
+    def test_disk_guard_rejects_low_free_space(self, mocked_usage):
+        mocked_usage.return_value = type("Usage", (), {"free": ned_app.MIN_FREE_DISK_BYTES})()
+        with self.assertRaises(ned_app.HTTPException) as caught:
+            ned_app._ensure_disk_space(1)
+        self.assertEqual(caught.exception.status_code, 507)
+
+
 if __name__ == "__main__":
     unittest.main()
