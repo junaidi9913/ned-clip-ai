@@ -33,10 +33,12 @@ jobs:
           enablement: true
       - name: Validate beta entry point
         run: |
+          test -s web/index.html
           test -s web/local-editor.html
           test -s web/manifest.webmanifest
           test -s web/sw.js
           test -s web/vendor/ffmpeg-worker.js
+          grep -q "local-editor.html" web/index.html
           grep -q "LOCAL AI AUTO EDITOR" web/local-editor.html
       - name: Upload static beta site
         uses: actions/upload-pages-artifact@v3
