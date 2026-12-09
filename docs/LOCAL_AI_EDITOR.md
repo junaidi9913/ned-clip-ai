@@ -12,7 +12,7 @@
 - No NED backend server is used by the local editor.
 - The browser needs internet access on first use to download JavaScript packages, FFmpeg WebAssembly core, and the Whisper model. Browser cache may retain assets; fully offline first-run is not promised.
 - Video bytes are processed in browser memory and are not uploaded to the NED API by this page. Third-party package/model assets are downloaded from their respective CDNs/model host.
-- Current AI selection uses transcript heuristics, not visual scene understanding. It cannot reliably identify facial expressions, visual jokes, action, or scene context.
+- Optional Visual Director uses Transformers.js CLIP zero-shot image classification on sampled frames and combines visual frame scores with transcript-window scores. It is still frame-level classification, not temporal video understanding; it cannot reliably infer story context, humor, motion, facial emotion, or viral potential. With the current Whisper browser model, transcript text is returned without exact word timestamps, so subtitle timing is estimated across the clip and is not word-accurate.
 - Current output is one selected clip with original audio, vertical crop, and phrase-level graphic subtitles with highlighted final words. Context-aware sound effects, licensed music selection, scene-driven zoom, silence removal, and multi-clip montage are not implemented yet.
 - Beta caps source files at 100 MB and duration at 10 minutes. Even smaller files can fail on low-memory phones.
 - FFmpeg.wasm is slower than native FFmpeg; actual export time and stability depend heavily on the Android device and clip complexity. See the upstream [performance notes](https://github.com/ffmpegwasm/ffmpeg.wasm/blob/main/apps/website/docs/performance.md).
