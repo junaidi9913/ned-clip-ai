@@ -4,7 +4,7 @@
 - Standalone browser editor at `web/local-editor.html`.
 - PWA manifest and app-shell service worker with a versioned cache so installed users receive updated editor files.
 - Link from the existing app to the local editor.
-- Local file processing: FFmpeg WebAssembly extracts audio; Transformers.js / Whisper transcribes it with word timestamps; a transcript heuristic selects one segment; browser Canvas creates styled transparent subtitle cards; FFmpeg.wasm overlays those cards and renders a vertical MP4.
+- Local file processing: FFmpeg WebAssembly extracts audio; Transformers.js / Whisper transcribes speech; a transcript heuristic estimates word timing from the returned text and selects one segment; browser Canvas creates styled transparent subtitle cards; FFmpeg.wasm overlays those cards and renders a vertical MP4.
 - Whisper is disposed immediately after transcription, before video rendering, to reduce overlapping model/encoder memory use on phones.
 - Four subtitle looks: Viral Fast Cut, Cinematic, Funny Meme, and Knowledge.
 
@@ -26,7 +26,7 @@ Serve the `web` folder from a static HTTPS host. Open `local-editor.html` in a m
 1. Open the editor in current Chrome on Android.
 2. Choose a short MP4 with clear speech and confirm rights.
 3. Test all four subtitle looks.
-4. Confirm word timestamps, automatic selected range, subtitle overlay, and MP4 download.
+4. Confirm transcript generation, approximate subtitle timing, automatic selected range, subtitle overlay, and MP4 download. Word-level timestamps are not currently provided by the browser Whisper model.
 5. Test a silent clip, unsupported codec, large file, and low-memory failure path.
 6. Verify that no request is sent to the NED FastAPI endpoints from this page.
 
