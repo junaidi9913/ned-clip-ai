@@ -12,7 +12,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
-from fastapi import FastAPI, Form, HTTPException, UploadFile, File
+from fastapi import FastAPI, Form, HTTPException, UploadFile, File, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -51,6 +51,57 @@ MAX_SOURCE_SECONDS = 600
 _TRANSCRIPTION_SEMAPHORE = asyncio.Semaphore(1)
 MAX_UPLOAD_BYTES = 500 * 1024 * 1024
 MAX_CLIP_SECONDS = 180
+# Per-process limits. Multi-worker deployments need a shared queue/limiter.
+MAX_CONCURRENT_MEDIA_JOBS = max(1, int(os.getenv("NED_MAX_CONCURRENT_MEDIA_JOBS", "2")))
+MAX_CONCURRENT_RENDER_JOBS = max(1, int(os.getenv("NED_MAX_CONCURRENT_RENDER_JOBS", "1")))
+CAPACITY_WAIT_SECONDS = max(1, int(os.getenv("NED_CAPACITY_WAIT_SECONDS", "30")))
+MIN_FREE_DISK_BYTES = max(64 * 1024 * 1024, int(os.getenv("NED_MIN_FREE_DISK_BYTES", str(1024 * 1024 * 1024))))
+_MEDIA_SEMAPHORE = asyncio.Semaphore(MAX_CONCURRENT_MEDIA_JOBS)
+_RENDER_SEMAPHORE = asyncio.Semaphore(MAX_CONCURRENT_RENDER_JOBS)
+
+
+async def _acquire_slot(semaphore: asyncio.Semaphore, label: str):
+    try:
+        await asyncio.wait_for(semaphore.acquire(), timeout=CAPACITY_WAIT_SECONDS)
+    except asyncio.TimeoutError:
+        raise HTTPException(503, f"Server sedang sibuk memproses {label}. Coba lagi sebentar.",
+                            headers={"Retry-After": "15"}) from None
+
+
+async def _render_capacity():
+    await _acquire_slot(_MEDIA_SEMAPHORE, "video")
+    try:
+        await _acquire_slot(_RENDER_SEMAPHORE, "render")
+    except Exception:
+        _MEDIA_SEMAPHORE.release()
+        raise
+    try:
+        yield
+    finally:
+        _RENDER_SEMAPHORE.release()
+        _MEDIA_SEMAPHORE.release()
+
+
+async def _analysis_capacity():
+    await _acquire_slot(_MEDIA_SEMAPHORE, "video")
+    try:
+        yield
+    finally:
+        _MEDIA_SEMAPHORE.release()
+
+
+def _ensure_disk_space(required_bytes: int = 0):
+    free_bytes = shutil.disk_usage(tempfile.gettempdir()).free
+    if free_bytes - required_bytes < MIN_FREE_DISK_BYTES:
+        raise HTTPException(507, "Penyimpanan server hampir penuh. Coba lagi setelah ruang tersedia.")
+
+
+def _write_upload_chunk(target, chunk: bytes, total: int):
+    if total > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, "Ukuran video maksimal 500 MB.")
+    _ensure_disk_space(len(chunk))
+    target.write(chunk)
+
 ALLOWED_VIDEO_TYPES = {"video/mp4", "video/quicktime", "video/webm", "video/x-matroska", "application/octet-stream"}
 ALLOWED_SUFFIXES = {".mp4", ".mov", ".m4v", ".webm", ".mkv"}
 
@@ -139,6 +190,7 @@ async def create_clip(
     end_seconds: float = Form(...),
     rights_confirmed: bool = Form(...),
     subtitles_json: str = Form("[]"),
+    _capacity: None = Depends(_render_capacity),
 ):
     """Render a short vertical MP4 from a user-supplied, authorized video file."""
     if not rights_confirmed:
@@ -158,6 +210,7 @@ async def create_clip(
         raise HTTPException(400, f"Durasi satu klip maksimal {MAX_CLIP_SECONDS} detik.")
     if shutil.which("ffmpeg") is None:
         raise HTTPException(503, "Mesin FFmpeg belum tersedia pada server ini.")
+    _ensure_disk_space(MAX_UPLOAD_BYTES)
     workdir = tempfile.mkdtemp(prefix="ned-clip-")
     source_path = Path(workdir) / f"source{suffix}"
     output_path = Path(workdir) / "ned-clip-vertical.mp4"
@@ -169,9 +222,7 @@ async def create_clip(
                 if not chunk:
                     break
                 total += len(chunk)
-                if total > MAX_UPLOAD_BYTES:
-                    raise HTTPException(413, "Ukuran video maksimal 500 MB.")
-                target.write(chunk)
+                _write_upload_chunk(target, chunk, total)
         if total == 0:
             raise HTTPException(400, "File video kosong.")
         source_duration = await run_in_threadpool(_probe_duration, source_path)
@@ -245,7 +296,7 @@ async def create_clip(
 
 
 @app.post("/api/analyze-video")
-async def analyze_video(video: UploadFile = File(...), rights_confirmed: bool = Form(...)):
+async def analyze_video(video: UploadFile = File(...), rights_confirmed: bool = Form(...), _capacity: None = Depends(_analysis_capacity)):
     """Transcribe an authorized uploaded file and suggest timestamp windows."""
     if not rights_confirmed:
         raise HTTPException(400, "Konfirmasikan bahwa kamu memiliki hak atau izin untuk memproses video ini.")
@@ -254,6 +305,7 @@ async def analyze_video(video: UploadFile = File(...), rights_confirmed: bool = 
         raise HTTPException(415, "Format video tidak didukung.")
     if shutil.which("ffmpeg") is None:
         raise HTTPException(503, "FFmpeg belum tersedia pada server ini.")
+    _ensure_disk_space(MAX_UPLOAD_BYTES)
     workdir = tempfile.mkdtemp(prefix="ned-analyze-")
     source_path = Path(workdir) / f"source{suffix}"
     audio_path = Path(workdir) / "audio.wav"
@@ -265,9 +317,7 @@ async def analyze_video(video: UploadFile = File(...), rights_confirmed: bool = 
                 if not chunk:
                     break
                 total += len(chunk)
-                if total > MAX_UPLOAD_BYTES:
-                    raise HTTPException(413, "Ukuran video maksimal 500 MB.")
-                target.write(chunk)
+                _write_upload_chunk(target, chunk, total)
         if total == 0:
             raise HTTPException(400, "File video kosong.")
         source_duration = await run_in_threadpool(_probe_duration, source_path)
