@@ -49,7 +49,7 @@ function groupWords(chunks,start,end){
  // Whisper chunk timestamps are not word alignment. Split long chunks into short
  // readable phrases and distribute their timing proportionally as an estimate.
  for(const chunk of selected){
-  const tokens=chunk.text.trim().split(/\\s+/).filter(Boolean);
+  const tokens=chunk.text.trim().split(/\s+/).filter(Boolean);
   if(!tokens.length)continue;
   const chunkStart=Math.max(start,chunk.timestamp),chunkEnd=Math.min(end,Math.max(chunkStart+.15,chunk.end));
   const duration=chunkEnd-chunkStart,wordsPerCaption=6;
