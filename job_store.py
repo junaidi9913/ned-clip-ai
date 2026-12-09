@@ -182,6 +182,18 @@ class JobStore:
             db.commit()
         return {"requeued": recovered, "failed": failed}
 
+    def requeue_after_shutdown(self, job_id):
+        """Release a job lease after a graceful worker shutdown."""
+        now = time.time()
+        with self._connect() as db:
+            db.execute(
+                """UPDATE jobs SET state='queued', progress=0, started_at=NULL,
+                updated_at=?, heartbeat_at=NULL, cancel_requested=0
+                WHERE id=? AND state='running'""",
+                (now, job_id),
+            )
+        return self.get(job_id)
+
     def cancel_requested(self, job_id):
         job = self.get(job_id)
         return bool(job and job["cancel_requested"])
