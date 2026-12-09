@@ -2,6 +2,7 @@ import json
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -11,6 +12,7 @@ from fastapi.testclient import TestClient
 import app as ned_app
 from clip_ai import rank_clip_candidates
 from youtube_utils import parse_youtube_url
+from job_store import JobStore
 
 
 class ParseYouTubeUrlTests(unittest.TestCase):
@@ -222,6 +224,48 @@ class ClipValidationTests(unittest.TestCase):
             self.assertIn(b"ftyp", response.content[:32])
 
 
+
+
+class RenderJobApiTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is not installed")
+    def test_persistent_job_api_produces_downloadable_mp4(self):
+        with tempfile.TemporaryDirectory(prefix="ned-render-job-test-") as directory:
+            root = Path(directory)
+            source = root / "source.mp4"
+            subprocess.run([
+                "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                "-f", "lavfi", "-i", "color=c=blue:s=320x240:r=24:d=3",
+                "-f", "lavfi", "-i", "sine=frequency=440:duration=3",
+                "-shortest", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                "-c:a", "aac", str(source),
+            ], check=True, capture_output=True, timeout=30)
+            store = JobStore(root / "jobs.sqlite3")
+            with patch.object(ned_app, "JOB_STORE", store), patch.object(ned_app, "JOB_ROOT", root / "queued"):
+                with TestClient(ned_app.app) as client:
+                    with source.open("rb") as media:
+                        response = client.post(
+                            "/api/jobs/render",
+                            files={"video": ("source.mp4", media, "video/mp4")},
+                            data={"start_seconds": "0", "end_seconds": "2.5", "rights_confirmed": "true"},
+                        )
+                    self.assertEqual(response.status_code, 200, response.text[:300])
+                    job_id = response.json()["job"]["id"]
+                    deadline = time.time() + 30
+                    state = None
+                    while time.time() < deadline:
+                        status = client.get(f"/api/jobs/{job_id}")
+                        self.assertEqual(status.status_code, 200)
+                        state = status.json()["job"]
+                        if state["state"] in {"succeeded", "failed", "cancelled"}:
+                            break
+                        time.sleep(0.15)
+                    self.assertEqual(state["state"], "succeeded", state)
+                    self.assertEqual(state["progress"], 100)
+                    downloaded = client.get(state["download_url"])
+                    self.assertEqual(downloaded.status_code, 200)
+                    self.assertEqual(downloaded.headers.get("content-type"), "video/mp4")
+                    self.assertIn(b"ftyp", downloaded.content[:32])
+                    self.assertGreater(len(downloaded.content), 1000)
 
 class ResourceGuardTests(unittest.IsolatedAsyncioTestCase):
     async def test_capacity_timeout_returns_retryable_503(self):
