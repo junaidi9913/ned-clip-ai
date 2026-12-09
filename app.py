@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
-from youtube_utils import parse_youtube_url
+from youtube_utils import parse_youtube_url\nfrom clip_ai import rank_clip_candidates
 
 ROOT = Path(__file__).parent
 STATIC_DIR = ROOT / "static"
@@ -133,4 +133,45 @@ async def create_clip(
         shutil.rmtree(workdir, ignore_errors=True)
         raise
     finally:
+        await video.close()
+
+
+@app.post("/api/analyze-video")
+async def analyze_video(video: UploadFile = File(...), rights_confirmed: bool = Form(...)):
+    """Transcribe an authorized uploaded file and suggest timestamp windows."""
+    if not rights_confirmed:
+        raise HTTPException(400, "Konfirmasikan bahwa kamu memiliki hak atau izin untuk memproses video ini.")
+    suffix = Path(video.filename or "").suffix.lower()
+    if suffix not in ALLOWED_SUFFIXES or (video.content_type and video.content_type not in ALLOWED_VIDEO_TYPES):
+        raise HTTPException(415, "Format video tidak didukung.")
+    if shutil.which("ffmpeg") is None:
+        raise HTTPException(503, "FFmpeg belum tersedia pada server ini.")
+    try:
+        from faster_whisper import WhisperModel
+    except ImportError as exc:
+        raise HTTPException(503, "Mesin transkripsi belum terpasang. Deploy image Docker terbaru.") from exc
+    workdir = tempfile.mkdtemp(prefix="ned-analyze-")
+    source_path = Path(workdir) / f"source{suffix}"
+    audio_path = Path(workdir) / "audio.wav"
+    total = 0
+    try:
+        with source_path.open("wb") as target:
+            while True:
+                chunk = await video.read(1024 * 1024)
+                if not chunk: break
+                total += len(chunk)
+                if total > MAX_UPLOAD_BYTES: raise HTTPException(413, "Ukuran video maksimal 500 MB.")
+                target.write(chunk)
+        if total == 0: raise HTTPException(400, "File video kosong.")
+        extract = await run_in_threadpool(subprocess.run, ["ffmpeg","-hide_banner","-loglevel","error","-y","-i",str(source_path),"-vn","-ac","1","-ar","16000",str(audio_path)], capture_output=True, text=True, timeout=240)
+        if extract.returncode != 0 or not audio_path.exists(): raise HTTPException(422, "Audio video tidak dapat dibaca.")
+        model = WhisperModel(os.getenv("WHISPER_MODEL","tiny"), device="cpu", compute_type="int8")
+        segments_iter, info = await run_in_threadpool(model.transcribe, str(audio_path), beam_size=1, vad_filter=True)
+        segments=[{"start":round(float(s.start),2),"end":round(float(s.end),2),"text":s.text.strip()} for s in segments_iter if s.text.strip()]
+        if not segments: raise HTTPException(422, "Ucapan tidak terdeteksi. Pastikan video memiliki audio yang jelas.")
+        return {"status":"analysis_ready","language":getattr(info,"language","unknown"),"segments":segments,"candidates":rank_clip_candidates(segments),"message":"Transkripsi selesai. Skor kandidat adalah heuristik, bukan jaminan viral."}
+    except HTTPException: raise
+    except subprocess.TimeoutExpired as exc: raise HTTPException(504,"Analisis melewati batas waktu. Coba file lebih pendek.") from exc
+    finally:
+        shutil.rmtree(workdir,ignore_errors=True)
         await video.close()
