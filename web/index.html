@@ -12,7 +12,7 @@
 <label for="videoFile">Pilih file video</label><input class="field" id="videoFile" type="file" accept="video/mp4,video/quicktime,video/webm,video/x-matroska,.mp4,.mov,.m4v,.webm,.mkv">
 <div class="features"><div><label for="clipStart">Mulai (detik)</label><input class="field" id="clipStart" type="number" min="0" step="0.1" value="0"></div><div><label for="clipEnd">Akhir (detik)</label><input class="field" id="clipEnd" type="number" min="0.1" step="0.1" value="30"></div></div>
 <label style="display:flex;align-items:flex-start;gap:9px;font-weight:500"><input id="rights" type="checkbox" style="margin-top:4px"><span>Saya memiliki video ini atau izin dari pemilik untuk memotong dan memprosesnya.</span></label>
-<button class="btn" id="analyze">ANALISIS AUDIO & CARI MOMEN (WHISPER)</button><button class="btn" id="analyzeGemini" type="button">ANALISIS VISUAL + KONTEKS (GEMINI)</button><div class="status" id="geminiStatus" role="status" aria-live="polite">Gemini opsional: aktif setelah admin memasang GEMINI_API_KEY di server.</div><div class="status" id="analysisStatus" role="status" aria-live="polite">AI mentranskripsi audio dan memberi saran berdasarkan pola teks. Skor bukan jaminan viral.</div><div id="candidates"></div><button class="btn" id="render">BUAT KLIP MP4 9:16</button><div class="status" id="renderStatus" role="status" aria-live="polite">Maksimal file 500 MB dan durasi klip 180 detik.</div><a class="download" id="download" hidden>UNDUH MP4 KE HP</a>
+<button class="btn" id="analyze">ANALISIS AUDIO & CARI MOMEN (WHISPER)</button><div class="status" id="analysisStatus" role="status" aria-live="polite">AI mentranskripsi audio dan memberi saran berdasarkan pola teks. Skor bukan jaminan viral.</div><div id="candidates"></div><button class="btn" id="render">BUAT KLIP MP4 9:16</button><div class="status" id="renderStatus" role="status" aria-live="polite">Maksimal file 500 MB dan durasi klip 180 detik.</div><a class="download" id="download" hidden>UNDUH MP4 KE HP</a>
 </section>
 <section class="card"><b>Fitur yang tersedia</b><div class="features"><div class="feature"><b>01 · Transkripsi Audio</b>Mengubah percakapan dalam video menjadi teks.</div><div class="feature"><b>02 · Saran Timestamp</b>Memilih potongan berdasarkan pola teks, bukan jaminan viral.</div><div class="feature"><b>03 · Subtitle Otomatis</b>Membakar teks transkrip yang tersinkron ke video.</div><div class="feature"><b>04 · Ekspor MP4</b>Video vertikal 9:16 yang bisa diunduh ke HP.</div></div><p class="hint">Analisis hanya memakai transkrip audio; belum memahami isi visual video.</p></section>
 <details class="card"><summary style="font-weight:700;cursor:pointer">Pengaturan koneksi</summary><label for="apiBase">Alamat API server</label><input class="field" id="apiBase" type="url" inputmode="url" placeholder="Kosongkan jika halaman dan API satu server"><p class="hint">Jika aplikasi dibuka dari Cloudflare Pages, masukkan URL API yang mendukung pemrosesan video. Halaman statis membutuhkan alamat backend FastAPI untuk analisis dan rendering.</p><button class="btn" id="saveApi" type="button">SIMPAN KONEKSI</button><div class="hint" id="apiSaved"></div></details>
@@ -46,28 +46,6 @@ $('analyze').addEventListener('click',async()=>{
   });
  }catch(error){$('analysisStatus').textContent='Belum berhasil: '+error.message}
  finally{$('analyze').disabled=false}
-});
-$('analyzeGemini').addEventListener('click',async()=>{
- const file=$('videoFile').files[0];
- if(!file){$('geminiStatus').textContent='Pilih file video terlebih dahulu.';return}
- if(!$('rights').checked){$('geminiStatus').textContent='Konfirmasikan izin pemrosesan video terlebih dahulu.';return}
- $('analyzeGemini').disabled=true;$('geminiStatus').textContent='Mengirim video berizin ke Gemini untuk analisis visual dan konteks. Proses dapat memerlukan waktu...';
- try{
-  const body=new FormData();body.append('video',file);body.append('rights_confirmed','true');
-  const response=await fetch(normalizeApiBase()+'/api/analyze-video-gemini',{method:'POST',body});
-  const data=await response.json();if(!response.ok)throw new Error(data.detail||'Analisis Gemini gagal.');
-  $('geminiStatus').textContent=(data.message||'Analisis Gemini selesai.')+(data.summary?' Ringkasan: '+data.summary:'');
-  if(!data.candidates||!data.candidates.length){$('geminiStatus').textContent+=' Tidak ditemukan kandidat yang cukup kuat.';return}
-  data.candidates.forEach((candidate,index)=>{
-   const button=document.createElement('button');button.type='button';button.className='btn';button.style.textAlign='left';
-   const title=document.createElement('b');title.textContent='Gemini '+(index+1)+' · '+candidate.category+' · '+candidate.score+'/100';
-   const timing=document.createElement('div');timing.textContent=candidate.start+'s – '+candidate.end+'s';
-   const hook=document.createElement('div');hook.className='hint';hook.textContent='Hook: '+candidate.hook+' | Payoff: '+candidate.payoff;
-   const reason=document.createElement('div');reason.className='hint';reason.textContent=candidate.reason+' Bukti: '+candidate.visual_evidence;
-   button.append(title,timing,hook,reason);button.addEventListener('click',()=>{$('clipStart').value=candidate.start;$('clipEnd').value=candidate.end;$('geminiStatus').textContent='Kandidat Gemini '+(index+1)+' dipilih. Tekan BUAT KLIP MP4 9:16.'});$('candidates').prepend(button);
-  });
- }catch(error){$('geminiStatus').textContent='Belum berhasil: '+error.message}
- finally{$('analyzeGemini').disabled=false}
 });
 $('render').addEventListener('click',async()=>{const file=$('videoFile').files[0];const start=Number($('clipStart').value),end=Number($('clipEnd').value);if(!file){$('renderStatus').textContent='Pilih file video terlebih dahulu.';return}if(!$('rights').checked){$('renderStatus').textContent='Konfirmasikan izin pemrosesan video terlebih dahulu.';return}if(!Number.isFinite(start)||!Number.isFinite(end)||start<0||end<=start||end-start>180){$('renderStatus').textContent='Rentang waktu tidak valid. Durasi maksimal 180 detik.';return}if(file.size>500*1024*1024){$('renderStatus').textContent='Ukuran file maksimal 500 MB.';return}
 $('render').disabled=true;$('download').hidden=true;$('renderStatus').textContent='Mengunggah dan merender video. Jangan tutup halaman...';try{const body=new FormData();body.append('video',file);body.append('start_seconds',String(start));body.append('end_seconds',String(end));body.append('rights_confirmed','true');body.append('subtitles_json',JSON.stringify(analyzedSegments));const response=await fetch(normalizeApiBase()+'/api/create-clip',{method:'POST',body});if(!response.ok){let msg='Rendering gagal.';try{const data=await response.json();msg=data.detail||msg}catch{}throw new Error(msg)}const blob=await response.blob();const objectUrl=URL.createObjectURL(blob);$('download').href=objectUrl;$('download').download='NED-Clip-AI.mp4';$('download').hidden=false;$('renderStatus').textContent='Klip selesai dibuat. Tekan tombol unduh untuk menyimpan MP4 ke HP.'}catch(error){$('renderStatus').textContent='Belum berhasil: '+error.message}finally{$('render').disabled=false}});
