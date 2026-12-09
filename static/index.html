@@ -19,7 +19,8 @@
 <footer class="foot">NED CLIP AI · Dibangun untuk digunakan dari HP Android</footer></main>
 <script>
 const $=id=>document.getElementById(id);
-let analyzedSegments=[];\nconst normalizeApiBase=()=>String(localStorage.getItem('nedClipApiBase')||'').replace(/\/+$/,'');
+let analyzedSegments=[];
+const normalizeApiBase=()=>String(localStorage.getItem('nedClipApiBase')||'').replace(/\/+$/,'');
 if($('apiBase')) $('apiBase').value=normalizeApiBase();
 $('saveApi')?.addEventListener('click',()=>{const v=$('apiBase').value.trim().replace(/\/+$/,'');if(v&&!v.startsWith('https://')){$('apiSaved').textContent='Alamat API harus diawali https://';return}localStorage.setItem('nedClipApiBase',v);$('apiBase').value=v;$('apiSaved').textContent='Alamat server tersimpan di perangkat ini.'});
 $('inspect').addEventListener('click',async()=>{const url=$('youtube').value.trim();if(!url){$('status').textContent='Masukkan tautan YouTube terlebih dahulu.';return}$('inspect').disabled=true;$('result').classList.remove('show');$('status').textContent='Memeriksa metadata publik...';try{const body=new URLSearchParams({youtube_url:url});const response=await fetch(normalizeApiBase()+'/api/inspect-youtube',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body});const data=await response.json();if(!response.ok)throw new Error(data.detail||'Tautan tidak dapat diperiksa.');$('title').textContent=data.title;$('author').textContent='Kanal: '+data.author;if(data.thumbnail_url){$('thumb').src=data.thumbnail_url;$('thumb').style.display='block'}else{$('thumb').style.display='none'}$('result').classList.add('show');$('status').textContent=data.message}catch(error){$('status').textContent='Belum berhasil: '+error.message}finally{$('inspect').disabled=false}});
