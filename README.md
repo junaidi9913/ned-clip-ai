@@ -19,6 +19,13 @@ This branch changes the first screen to a YouTube-link-first workflow and adds a
 
 The interface deliberately labels these as upcoming pipeline stages. A YouTube URL and permission from the owner do not, by themselves, guarantee that the backend can access editable media bytes. The next stage must use a transcript/media source the user is authorized to process.
 
+## No-cost Cloudflare setup
+1. In Cloudflare Pages, connect this GitHub repository and select the `feat/youtube-link-first-mvp` branch for a preview deployment (or `main` after the PR is accepted).
+2. Set the Pages output directory to `web`; no build command is required. The static page is in `web/index.html`.
+3. Deploy the API from the repository root with Wrangler: `npx wrangler@4 deploy` after signing in to the Cloudflare account in the Wrangler CLI.
+4. Copy the deployed Worker HTTPS URL into **Pengaturan koneksi** in the app. For production, set `ALLOWED_ORIGINS` in the Worker to the exact Cloudflare Pages origin.
+5. Static Pages requests are free; Worker API usage is subject to the Free plan's daily request and CPU quotas. This API only inspects public metadata; it does not analyze or render video.
+
 ## Run locally
 Use Python 3.11 and install dependencies:
 
