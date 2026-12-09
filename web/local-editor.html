@@ -134,7 +134,7 @@ $('run').addEventListener('click',async()=>{
   const transcript=await transcribeWav(ff);try{await ff.deleteFile('voice.wav')}catch{}
   const raw=transcript.chunks||[];
   const words=raw.flatMap(chunk=>{
-   const text=String(chunk.text||'').trim(),parts=text.match(/\\S+/g)||[];
+   const text=String(chunk.text||'').trim(),parts=text.match(/\S+/g)||[];
    const stamp=Array.isArray(chunk.timestamp)?chunk.timestamp:[0,null];
    const from=Number(stamp[0]??0),to=Number(stamp[1]);
    if(!parts.length||!Number.isFinite(from))return [];
