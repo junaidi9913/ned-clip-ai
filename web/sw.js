@@ -1,5 +1,7 @@
-const CACHE='ned-clip-ai-local-v4';
+const CACHE='ned-clip-ai-local-v5';
 const CORE=[
+  './',
+  './index.html',
   './local-editor.html',
   './manifest.webmanifest',
   './vendor/ffmpeg-worker.js',
