@@ -5,7 +5,7 @@
 - One optional browser-local prototype: `web/local-editor.html`.
 - One FastAPI backend: `app.py`.
 - `youtube_utils.py` validates YouTube links and reads public oEmbed metadata only.
-- `clip_ai.py` ranks transcript windows using lightweight text heuristics.
+- `clip_ai.py` ranks transcript windows with explainable heuristic signals, nearby setup context, opening hooks/questions, reactions, sentence endings, and duplicate-overlap suppression.
 - faster-whisper transcribes an uploaded, authorized source file.
 - FFmpeg renders MP4 output.
 - `job_store.py` persists both analysis and render jobs in SQLite for one server and persistent local storage.
@@ -15,15 +15,15 @@
 1. Paste a YouTube URL to inspect public metadata.
 2. Supply the actual source video file separately; the URL itself is not downloaded.
 3. Queue audio extraction and transcription.
-4. Review transcript-based candidate moments and select a time range.
+4. Review transcript-based candidate moments, their reason labels, and select a time range.
 5. Queue vertical crop/encode with optional transcript subtitle burn-in.
 6. Monitor progress, cancel if needed, and download the MP4.
 7. Verify the downloaded MP4 on a physical Android phone.
 
 ## Known gaps
-- A render job can now reuse a completed analysis job's server-side source file. The backend validates the analysis job and source path, then copies the source into the render job directory so retention cleanup of the analysis job cannot break an active render.
+- Candidate ranking is still transcript-only heuristics. It does not understand visual scenes, speaker identity, joke timing, story arcs, emotion, or guaranteed virality.
+- The candidate score is an explainable suggestion signal, not a probability of going viral.
 - Subtitle timing follows Whisper segment timestamps; word-level alignment and animated caption styling are not implemented.
-- The AI does not understand visual scenes, joke timing, story arcs, or guaranteed virality.
 - Automatic hook/title/description/thumbnail/hashtag generation is not a complete pipeline.
 - The worker processes one media job at a time. Physical process-kill recovery with a mounted persistent volume still needs deployment validation.
 - Whisper cancellation may be delayed until native inference returns.
