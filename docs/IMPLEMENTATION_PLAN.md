@@ -21,7 +21,7 @@
 7. Verify the downloaded MP4 on a physical Android phone.
 
 ## Known gaps
-- The app currently uploads the source file again when the user submits the render job; it does not yet reuse the server-side source from the analysis job.
+- A render job can now reuse a completed analysis job's server-side source file. The backend validates the analysis job and source path, then copies the source into the render job directory so retention cleanup of the analysis job cannot break an active render.
 - Subtitle timing follows Whisper segment timestamps; word-level alignment and animated caption styling are not implemented.
 - The AI does not understand visual scenes, joke timing, story arcs, or guaranteed virality.
 - Automatic hook/title/description/thumbnail/hashtag generation is not a complete pipeline.
