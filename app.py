@@ -23,6 +23,7 @@ from starlette.concurrency import run_in_threadpool
 from youtube_utils import parse_youtube_url
 from clip_ai import rank_clip_candidates
 from job_store import JobStore, QueueFullError
+from job_maintenance import await_with_heartbeat, cleanup_orphan_workdirs
 ROOT = Path(__file__).parent
 
 
@@ -124,6 +125,11 @@ def _cleanup_expired_jobs():
         except ValueError:
             continue
         shutil.rmtree(job_dir, ignore_errors=True)
+    removed = cleanup_orphan_workdirs(
+        JOB_ROOT, JOB_STORE.all_media_paths(), min_age_seconds=3600
+    )
+    if removed:
+        logger.info("Removed %s abandoned job directory/directories", len(removed))
 
 
 def _public_job(job):
@@ -225,8 +231,12 @@ async def _execute_analysis_job(job):
             return
         JOB_STORE.update_progress(job["id"], 30)
         async with _TRANSCRIPTION_SEMAPHORE:
-            segments, language = await run_in_threadpool(
-                _transcribe_audio, str(audio_path), job["params"].get("model", "tiny")
+            segments, language = await await_with_heartbeat(
+                run_in_threadpool(
+                    _transcribe_audio, str(audio_path), job["params"].get("model", "tiny")
+                ),
+                lambda: JOB_STORE.touch(job["id"]),
+                interval_seconds=5,
             )
         if JOB_STORE.cancel_requested(job["id"]):
             JOB_STORE.finish(job["id"], "cancelled")
