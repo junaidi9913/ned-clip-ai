@@ -1,0 +1,35 @@
+services:
+  ned-clip-ai:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ned-clip-ai
+    restart: unless-stopped
+    environment:
+      PORT: "10000"
+      NED_JOB_ROOT: /app/data/jobs
+      NED_JOB_DB: /app/data/ned-jobs.sqlite3
+      NED_MAX_PENDING_RENDER_JOBS: "5"
+      NED_MAX_CONCURRENT_MEDIA_JOBS: "1"
+      NED_MAX_CONCURRENT_RENDER_JOBS: "1"
+      HF_HOME: /models/huggingface
+    ports:
+      # Local-only by default. Do not change to 0.0.0.0 on an untrusted network.
+      - "${NED_BIND_ADDRESS:-127.0.0.1}:${NED_PORT:-10000}:10000"
+    volumes:
+      - ned_data:/app/data
+      - ned_models:/models
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:10000/health', timeout=5)"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+volumes:
+  ned_data:
+  ned_models:
