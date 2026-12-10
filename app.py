@@ -135,7 +135,7 @@ def _public_job(job):
         "updated_at": job["updated_at"], "started_at": job["started_at"],
         "finished_at": job["finished_at"], "error_code": job["error_code"],
         "cancel_requested": job["cancel_requested"],
-        "download_url": f"/api/jobs/{job['id']}/download" if job["state"] == "succeeded" else None,
+        "download_url": f"/api/jobs/{job['id']}/download" if job["state"] == "succeeded" and job["kind"] == "render" else None,
     }
 
 
@@ -187,6 +187,79 @@ def _subtitle_video_filter(subtitle_path):
         "PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,"
         "Outline=2,Shadow=1,Alignment=2,MarginV=100'"
     )
+
+
+async def _execute_analysis_job(job):
+    """Extract audio and run Whisper as a durable, cancellable background job."""
+    source_path = Path(job["input_path"])
+    workdir = source_path.parent
+    audio_path = workdir / "audio.wav"
+    output_path = Path(job["output_path"])
+    process = None
+    try:
+        if JOB_STORE.cancel_requested(job["id"]):
+            JOB_STORE.finish(job["id"], "cancelled")
+            return
+        JOB_STORE.update_progress(job["id"], 5)
+        command = [
+            "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+            "-i", str(source_path), "-vn", "-ac", "1", "-ar", "16000",
+            str(audio_path),
+        ]
+        process = await asyncio.create_subprocess_exec(
+            *command, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL
+        )
+        _ACTIVE_JOB_PROCESSES[job["id"]] = process
+        try:
+            await asyncio.wait_for(process.wait(), timeout=240)
+        except asyncio.TimeoutError:
+            process.kill()
+            await process.wait()
+            JOB_STORE.finish(job["id"], "failed", "ANALYSIS_TIMEOUT")
+            return
+        if JOB_STORE.cancel_requested(job["id"]):
+            JOB_STORE.finish(job["id"], "cancelled")
+            return
+        if process.returncode != 0 or not audio_path.is_file():
+            JOB_STORE.finish(job["id"], "failed", "AUDIO_EXTRACTION_FAILED")
+            return
+        JOB_STORE.update_progress(job["id"], 30)
+        async with _TRANSCRIPTION_SEMAPHORE:
+            segments, language = await run_in_threadpool(
+                _transcribe_audio, str(audio_path), job["params"].get("model", "tiny")
+            )
+        if JOB_STORE.cancel_requested(job["id"]):
+            JOB_STORE.finish(job["id"], "cancelled")
+            return
+        if not segments:
+            JOB_STORE.finish(job["id"], "failed", "NO_SPEECH_DETECTED")
+            return
+        result = {
+            "status": "analysis_ready",
+            "language": language,
+            "segments": segments,
+            "candidates": rank_clip_candidates(segments),
+            "message": "Transkripsi selesai. Skor kandidat adalah heuristik, bukan jaminan viral.",
+        }
+        temporary = output_path.with_suffix(".tmp")
+        temporary.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
+        temporary.replace(output_path)
+        JOB_STORE.finish(job["id"], "succeeded")
+    except asyncio.CancelledError:
+        if process is not None and process.returncode is None:
+            process.terminate()
+            try:
+                await asyncio.wait_for(process.wait(), timeout=5)
+            except asyncio.TimeoutError:
+                process.kill()
+                await process.wait()
+        JOB_STORE.requeue_after_shutdown(job["id"])
+        raise
+    except Exception:
+        logger.exception("Analysis job failed: %s", job["id"])
+        JOB_STORE.finish(job["id"], "failed", "ANALYSIS_WORKER_ERROR")
+    finally:
+        _ACTIVE_JOB_PROCESSES.pop(job["id"], None)
 
 
 async def _execute_render_job(job):
@@ -288,7 +361,12 @@ async def _job_worker():
         if job is None:
             await asyncio.sleep(0.5)
             continue
-        await _execute_render_job(job)
+        if job["kind"] == "analysis":
+            await _execute_analysis_job(job)
+        elif job["kind"] == "render":
+            await _execute_render_job(job)
+        else:
+            JOB_STORE.finish(job["id"], "failed", "UNKNOWN_JOB_KIND")
 
 
 async def _supervise_job_worker():
@@ -393,7 +471,13 @@ def get_job_status(job_id: str):
     job = JOB_STORE.get(job_id)
     if job is None:
         raise HTTPException(404, "Pekerjaan tidak ditemukan.")
-    return {"job": _public_job(job)}
+    payload = {"job": _public_job(job)}
+    if job["kind"] == "analysis" and job["state"] == "succeeded":
+        try:
+            payload["result"] = json.loads(Path(job["output_path"]).read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            raise HTTPException(500, "Hasil analisis tidak dapat dibaca.") from None
+    return payload
 
 
 @app.post("/api/jobs/{job_id}/cancel")
@@ -607,9 +691,9 @@ async def create_clip(
         await video.close()
 
 
-@app.post("/api/analyze-video")
-async def analyze_video(video: UploadFile = File(...), rights_confirmed: bool = Form(...), _capacity: None = Depends(_analysis_capacity)):
-    """Transcribe an authorized uploaded file and suggest timestamp windows."""
+@app.post("/api/jobs/analyze")
+async def enqueue_analysis_job(video: UploadFile = File(...), rights_confirmed: bool = Form(...)):
+    """Persist an authorized source upload and queue transcription for background processing."""
     if not rights_confirmed:
         raise HTTPException(400, "Konfirmasikan bahwa kamu memiliki hak atau izin untuk memproses video ini.")
     suffix = Path(video.filename or "").suffix.lower()
@@ -617,10 +701,15 @@ async def analyze_video(video: UploadFile = File(...), rights_confirmed: bool = 
         raise HTTPException(415, "Format video tidak didukung.")
     if shutil.which("ffmpeg") is None:
         raise HTTPException(503, "FFmpeg belum tersedia pada server ini.")
-    _ensure_disk_space(MAX_UPLOAD_BYTES)
-    workdir = tempfile.mkdtemp(prefix="ned-analyze-")
-    source_path = Path(workdir) / f"source{suffix}"
-    audio_path = Path(workdir) / "audio.wav"
+    JOB_ROOT.mkdir(parents=True, exist_ok=True)
+    if JOB_STORE.pending_count() >= MAX_PENDING_RENDER_JOBS:
+        raise HTTPException(429, "Antrean pemrosesan sedang penuh. Tunggu pekerjaan sebelumnya selesai.",
+                            headers={"Retry-After": "30"})
+    _ensure_disk_space(MAX_UPLOAD_BYTES, JOB_ROOT)
+    workdir = JOB_ROOT / ("analysis-" + __import__("uuid").uuid4().hex)
+    workdir.mkdir(parents=True, exist_ok=False)
+    source_path = workdir / f"source{suffix}"
+    output_path = workdir / "analysis.json"
     total = 0
     try:
         with source_path.open("wb") as target:
@@ -629,42 +718,25 @@ async def analyze_video(video: UploadFile = File(...), rights_confirmed: bool = 
                 if not chunk:
                     break
                 total += len(chunk)
-                _write_upload_chunk(target, chunk, total)
+                _write_upload_chunk(target, chunk, total, JOB_ROOT)
         if total == 0:
             raise HTTPException(400, "File video kosong.")
-        source_duration = await run_in_threadpool(_probe_duration, source_path)
-        if source_duration > MAX_SOURCE_SECONDS:
+        duration = await run_in_threadpool(_probe_duration, source_path)
+        if duration > MAX_SOURCE_SECONDS:
             raise HTTPException(413, f"Durasi video sumber maksimal {MAX_SOURCE_SECONDS} detik.")
-        extract_command = [
-            "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
-            "-i", str(source_path), "-vn", "-ac", "1", "-ar", "16000",
-            str(audio_path),
-        ]
-        extract = await run_in_threadpool(
-            subprocess.run, extract_command, capture_output=True, text=True, timeout=240
-        )
-        if extract.returncode != 0 or not audio_path.exists():
-            raise HTTPException(422, "Audio video tidak dapat dibaca.")
-        # Serialize CPU-heavy Whisper jobs; cancelling a thread await does not stop native inference.
-        async with _TRANSCRIPTION_SEMAPHORE:
-            segments, language = await run_in_threadpool(
-                _transcribe_audio, str(audio_path), os.getenv("WHISPER_MODEL", "tiny")
-            )
-        if not segments:
-            raise HTTPException(422, "Ucapan tidak terdeteksi. Pastikan video memiliki audio yang jelas.")
-        return {
-            "status": "analysis_ready",
-            "language": language,
-            "segments": segments,
-            "candidates": rank_clip_candidates(segments),
-            "message": "Transkripsi selesai. Skor kandidat adalah heuristik, bukan jaminan viral.",
-        }
-    except HTTPException:
+        try:
+            job = JOB_STORE.enqueue("analysis", source_path, output_path, {
+                "model": os.getenv("WHISPER_MODEL", "tiny"),
+                "source_duration": duration,
+            }, max_pending=MAX_PENDING_RENDER_JOBS)
+        except QueueFullError:
+            raise HTTPException(429, "Antrean pemrosesan sedang penuh. Coba lagi nanti.",
+                                headers={"Retry-After": "30"}) from None
+        return {"status": "queued", "job": _public_job(job)}
+    except Exception:
+        shutil.rmtree(workdir, ignore_errors=True)
         raise
-    except subprocess.TimeoutExpired as exc:
-        raise HTTPException(504, "Analisis melewati batas waktu. Coba file lebih pendek.") from exc
-    except Exception as exc:
-        raise HTTPException(503, "Mesin transkripsi gagal dijalankan. Coba ulang atau gunakan file yang lebih pendek.") from exc
     finally:
-        shutil.rmtree(workdir,ignore_errors=True)
         await video.close()
+
+
