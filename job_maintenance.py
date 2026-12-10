@@ -53,7 +53,15 @@ def cleanup_orphan_workdirs(job_root, referenced_paths, min_age_seconds=3600, no
         if resolved in referenced_dirs:
             continue
         try:
-            age = current_time - child.stat().st_mtime
+            latest_activity = child.stat().st_mtime
+            for entry in child.rglob("*"):
+                if entry.is_symlink():
+                    continue
+                try:
+                    latest_activity = max(latest_activity, entry.stat().st_mtime)
+                except OSError:
+                    continue
+            age = current_time - latest_activity
         except OSError:
             continue
         if age < max(0, min_age_seconds):
