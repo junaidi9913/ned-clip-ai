@@ -14,7 +14,7 @@ NED Clip AI is a single-owner tool intended to be operated from an Android phone
 
 ## Important limitations
 - A YouTube URL provides public metadata only. It does not provide the video file.
-- Analysis and rendering both use the persistent queue. Results and media remain available until retention cleanup.
+- Analysis and rendering both use the persistent queue. Results and media remain available until retention cleanup. A completed analysis can be reused for rendering without uploading the source a second time.
 - Subtitle timing follows Whisper segment timestamps, not word-level alignment.
 - Moment suggestions are transcript heuristics. Visual scene understanding, reliable joke detection, and viral prediction are not implemented.
 - Automatic hook/title/description/thumbnail/hashtag generation is not yet a complete pipeline.
