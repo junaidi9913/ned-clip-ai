@@ -69,5 +69,7 @@ jobs:
           node tests/mobile-ui-smoke.cjs
       - name: Test API and clip ranking
         run: python -m unittest discover -s tests -v
+      - name: Validate private Docker Compose configuration
+        run: docker compose config --quiet
       - name: Build backend Docker image
         run: docker build -t ned-clip-ai:test .
