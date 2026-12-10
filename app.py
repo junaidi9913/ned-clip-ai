@@ -1,5 +1,7 @@
 """NED Clip AI API — metadata inspection and authorized-file clip rendering MVP."""
 import asyncio
+import base64
+import secrets
 import json
 import logging
 import math
@@ -15,7 +17,7 @@ from urllib.error import HTTPError, URLError
 
 from fastapi import FastAPI, Form, HTTPException, UploadFile, File, Depends
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
@@ -109,6 +111,44 @@ ALLOWED_VIDEO_TYPES = {"video/mp4", "video/quicktime", "video/webm", "video/x-ma
 ALLOWED_SUFFIXES = {".mp4", ".mov", ".m4v", ".webm", ".mkv"}
 
 app = FastAPI(title="NED Clip AI")
+
+# Optional single-owner HTTP Basic authentication. Enable it on every hosted deployment.
+def _owner_auth_enabled():
+    return os.getenv("NED_REQUIRE_AUTH", "false").strip().lower() in {"1", "true", "yes", "on"}
+
+
+@app.middleware("http")
+async def require_single_owner(request, call_next):
+    # Render's health probe must remain reachable without credentials.
+    if request.url.path == "/health" or not _owner_auth_enabled():
+        return await call_next(request)
+
+    expected_user = os.getenv("NED_APP_USERNAME", "")
+    expected_password = os.getenv("NED_APP_PASSWORD", "")
+    challenge = {'WWW-Authenticate': 'Basic realm="NED Clip AI", charset="UTF-8"'}
+    if not expected_user or not expected_password:
+        return JSONResponse(
+            status_code=503,
+            content={"detail": "Owner authentication is enabled but not configured."},
+        )
+
+    scheme, separator, encoded = request.headers.get("authorization", "").partition(" ")
+    if not separator or scheme.lower() != "basic":
+        return JSONResponse(status_code=401, content={"detail": "Authentication required."}, headers=challenge)
+    try:
+        decoded = base64.b64decode(encoded, validate=True).decode("utf-8")
+        supplied_user, colon, supplied_password = decoded.partition(":")
+    except (ValueError, UnicodeDecodeError):
+        supplied_user, colon, supplied_password = "", "", ""
+    valid = (
+        bool(colon)
+        and secrets.compare_digest(supplied_user.encode("utf-8"), expected_user.encode("utf-8"))
+        and secrets.compare_digest(supplied_password.encode("utf-8"), expected_password.encode("utf-8"))
+    )
+    if not valid:
+        return JSONResponse(status_code=401, content={"detail": "Invalid owner credentials."}, headers=challenge)
+    return await call_next(request)
+
 JOB_ROOT = Path(os.getenv("NED_JOB_ROOT", str(ROOT / "data" / "jobs")))
 JOB_ROOT.mkdir(parents=True, exist_ok=True)
 JOB_STORE = JobStore(os.getenv("NED_JOB_DB", str(ROOT / "data" / "ned-jobs.sqlite3")))
@@ -542,7 +582,7 @@ def download_job(job_id: str):
         raise HTTPException(409, "Hasil video belum siap diunduh.")
     return FileResponse(job["output_path"], media_type="video/mp4", filename="NED-Clip-AI.mp4")
 app.mount("/vendor", StaticFiles(directory=ROOT / "web" / "vendor"), name="vendor")
-_cors_origins = [origin.strip() for origin in os.getenv("CORS_ORIGINS", "*").split(",") if origin.strip()]
+_cors_origins = [origin.strip() for origin in os.getenv("CORS_ORIGINS", "").split(",") if origin.strip() and origin.strip() != "*"]
 app.add_middleware(CORSMiddleware, allow_origins=_cors_origins, allow_credentials=False,
                    allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
 
