@@ -163,10 +163,10 @@ def rank_clip_candidates(segments, target_seconds=35, max_candidates=5):
     candidates.sort(key=lambda item: (-item["score"], item["start"], -item["duration"]))
     selected = []
     for candidate in candidates:
-        # Avoid near-duplicate suggestions while still allowing separate moments.
+        # Suggestions must be strictly non-overlapping so the owner can review
+        # each moment independently and the legacy API contract remains intact.
         overlaps = any(
-            min(candidate["end"], chosen["end"]) - max(candidate["start"], chosen["start"])
-            > min(candidate["duration"], chosen["duration"]) * 0.35
+            min(candidate["end"], chosen["end"]) > max(candidate["start"], chosen["start"])
             for chosen in selected
         )
         if not overlaps:
