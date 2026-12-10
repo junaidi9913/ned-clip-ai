@@ -8,12 +8,12 @@ NED Clip AI is a private, single-owner tool intended for use by its owner from a
 - Transcribe speech with faster-whisper on the server.
 - Suggest candidate timestamps using transcript-based heuristics.
 - Render a selected segment as a vertical MP4 with basic subtitles through the synchronous editor.
-- Queue a vertical MP4 render, monitor progress, cancel it, and download the result.
+- Queue audio extraction and faster-whisper transcription with persistent progress, cancellation, and restart recovery.\n- Queue a vertical MP4 render, monitor progress, cancel it, and download the result.
 - Experiment with a browser-only editor using Whisper/FFmpeg WebAssembly.
 
 ## Important limitations
 - A YouTube URL provides metadata only. It does not provide the video file.
-- The persistent render queue can burn timestamped Whisper transcript segments into the vertical MP4 when analysis is run before rendering. Timing follows Whisper segment timestamps, not word-level alignment.
+- Both analysis and rendering use the persistent SQLite-backed worker queue. Analysis results remain available from the job status endpoint until retention cleanup.\n- The persistent render queue can burn timestamped Whisper transcript segments into the vertical MP4 when analysis is run before rendering. Timing follows Whisper segment timestamps, not word-level alignment.
 - Moment suggestions are transcript heuristics. Visual scene understanding, reliable joke detection, and viral prediction are not implemented.
 - The browser-only editor is experimental and may exceed Android memory limits.
 - No physical Android end-to-end test has been completed yet.
