@@ -121,7 +121,8 @@ async function transcribeWav(ff){
 }
 async function loadEngine(){say('Memuat mesin editing lokal FFmpeg...',4);const {FFmpeg}=await import('https://esm.sh/@ffmpeg/ffmpeg@0.12.10');const {toBlobURL}=await import('https://esm.sh/@ffmpeg/util@0.12.2');const ff=new FFmpeg();ff.on('log',({message})=>{if(message.includes('frame='))say('Sedang merender video di perangkat...',78)});await ff.load({classWorkerURL:new URL('./vendor/ffmpeg-worker.js',import.meta.url).href,coreURL:'https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm/ffmpeg-core.js',wasmURL:await toBlobURL('https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd/ffmpeg-core.wasm','application/wasm')});return ff}
 $('run').addEventListener('click',async()=>{
- if(!getYouTubeId($('youtubeUrl').value))return say('Masukkan tautan YouTube yang valid terlebih dahulu.');\n if(!videoFile)return say('Pilih file video sumber dari HP terlebih dahulu.');
+ if(!getYouTubeId($('youtubeUrl').value))return say('Masukkan tautan YouTube yang valid terlebih dahulu.');
+ if(!videoFile)return say('Pilih file video sumber dari HP terlebih dahulu.');
  if(!$('rights').checked)return say('Centang konfirmasi hak/izin pemrosesan video.');
  if(videoFile.size>100*1024*1024)return say('Untuk menjaga memori HP, beta dibatasi 100 MB. Pilih video yang lebih kecil.');
  $('run').disabled=true;$('resultCard').classList.add('hidden');if(resultUrl)URL.revokeObjectURL(resultUrl);
