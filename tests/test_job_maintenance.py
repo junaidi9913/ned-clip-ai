@@ -55,8 +55,9 @@ class JobMaintenanceTests(unittest.IsolatedAsyncioTestCase):
                 (directory / "source.mp4").write_bytes(b"source")
 
             old_time = time.time() - 7200
-            os.utime(orphan, (old_time, old_time))
-            os.utime(retained, (old_time, old_time))
+            for directory in (orphan, retained):
+                os.utime(directory, (old_time, old_time))
+                os.utime(directory / "source.mp4", (old_time, old_time))
 
             removed = cleanup_orphan_workdirs(
                 root,
