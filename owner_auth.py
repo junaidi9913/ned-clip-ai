@@ -84,7 +84,7 @@ def _record_failure(client: str, now: int) -> None:
     _LOGIN_ATTEMPTS.setdefault(client, []).append(now)
 
 
-def _response(start, send, status: int, body: bytes, headers=()):
+def _response(send, status: int, body: bytes, headers=()):
     base = [
         (b"content-type", b"text/html; charset=utf-8"),
         (b"content-length", str(len(body)).encode("ascii")),
@@ -140,7 +140,7 @@ class OwnerAuthMiddleware:
             return
 
         if path == "/login" and method == "GET":
-            await _response(send, send, 200, _LOGIN_HTML)()
+            await _response(send, 200, _LOGIN_HTML)()
             return
 
         if path == "/login" and method == "POST":
