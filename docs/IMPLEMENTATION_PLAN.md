@@ -8,28 +8,32 @@
 - `clip_ai.py` ranks transcript windows using lightweight text heuristics.
 - faster-whisper transcribes an uploaded, authorized source file.
 - FFmpeg renders MP4 output.
-- `job_store.py` persists render jobs in SQLite for a single server and persistent local storage.
+- `job_store.py` persists both analysis and render jobs in SQLite for one server and persistent local storage.
+- `docker-compose.yml` provides a local-only-by-default deployment with persistent job and model volumes.
 
 ## Current workflows
 1. Paste a YouTube URL to inspect public metadata.
 2. Supply the actual source video file separately; the URL itself is not downloaded.
-3. Transcribe the source and inspect heuristic clip suggestions.
-4. Select a time range.
-5. Use the persistent queue for vertical crop/encode, optional transcript subtitle burn-in, progress, cancellation, and download.
-6. Download and verify the MP4 on Android.
+3. Queue audio extraction and transcription.
+4. Review transcript-based candidate moments and select a time range.
+5. Queue vertical crop/encode with optional transcript subtitle burn-in.
+6. Monitor progress, cancel if needed, and download the MP4.
+7. Verify the downloaded MP4 on a physical Android phone.
 
 ## Known gaps
+- The app currently uploads the source file again when the user submits the render job; it does not yet reuse the server-side source from the analysis job.
 - Subtitle timing follows Whisper segment timestamps; word-level alignment and animated caption styling are not implemented.
 - The AI does not understand visual scenes, joke timing, story arcs, or guaranteed virality.
 - Automatic hook/title/description/thumbnail/hashtag generation is not a complete pipeline.
-- Analysis and rendering now share the persistent queue; the worker processes one media job at a time. Physical process-kill recovery with a mounted persistent volume still needs deployment validation.
+- The worker processes one media job at a time. Physical process-kill recovery with a mounted persistent volume still needs deployment validation.
+- Whisper cancellation may be delayed until native inference returns.
 - The browser-local editor may exceed mobile memory limits.
 - Physical Android end-to-end validation and a real abrupt process-restart test on persistent storage remain outstanding.
 
 ## Private-use operating rules
 - Keep the server on localhost or a trusted private network/VPN.
 - Do not expose the API publicly until access protection is implemented.
-- Keep `data/` on persistent storage and back it up.
+- Keep job and model data on persistent storage and back them up.
 - Do not add multi-user accounts, multi-host infrastructure, or public SaaS complexity unless the owner changes the product scope.
 - Keep secrets out of frontend code and Git.
 - Only process video/audio the owner is authorized to edit.
