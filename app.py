@@ -139,15 +139,73 @@ def _public_job(job):
     }
 
 
+def _subtitle_srt_content(segments, clip_start, clip_end):
+    """Build clip-relative SRT captions from timestamped source transcript segments."""
+    if not isinstance(segments, list) or len(segments) > 5000:
+        raise ValueError("Invalid subtitle segment list")
+
+    def srt_time(seconds):
+        millis = max(0, int(round(seconds * 1000)))
+        hours, remainder = divmod(millis, 3600000)
+        minutes, remainder = divmod(remainder, 60000)
+        secs, millis = divmod(remainder, 1000)
+        return f"{hours:02}:{minutes:02}:{secs:02},{millis:03}"
+
+    lines = []
+    index = 1
+    for item in segments:
+        if not isinstance(item, dict):
+            continue
+        try:
+            seg_start = float(item.get("start", 0))
+            seg_end = float(item.get("end", 0))
+        except (TypeError, ValueError):
+            continue
+        if not math.isfinite(seg_start) or not math.isfinite(seg_end):
+            continue
+        caption = str(item.get("text", "")).replace("-->", "→")
+        caption = caption.replace("\\r", " ").replace("\\n", " ")
+        caption = caption.replace("{", "(").replace("}", ")").strip()[:300]
+        start = max(seg_start, clip_start)
+        end = min(seg_end, clip_end)
+        if not caption or end <= start:
+            continue
+        lines.extend([
+            str(index),
+            f"{srt_time(start - clip_start)} --> {srt_time(end - clip_start)}",
+            caption,
+            "",
+        ])
+        index += 1
+    return "\\n".join(lines)
+
+
+def _subtitle_video_filter(subtitle_path):
+    escaped = str(subtitle_path).replace("\\\\", "\\\\\\\\").replace(":", "\\\\:").replace("'", "\\\\'")
+    return (
+        f"subtitles='{escaped}':force_style='FontName=Arial,FontSize=18,"
+        "PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,"
+        "Outline=2,Shadow=1,Alignment=2,MarginV=100'"
+    )
+
+
 async def _execute_render_job(job):
     params = job["params"]
     duration = float(params["end_seconds"]) - float(params["start_seconds"])
+    subtitle_segments = params.get("subtitles", [])
+    subtitle_path = Path(job["input_path"]).parent / "captions.srt"
+    subtitle_content = _subtitle_srt_content(
+        subtitle_segments, float(params["start_seconds"]), float(params["end_seconds"])
+    )
+    video_filter = "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280"
+    if subtitle_content:
+        subtitle_path.write_text(subtitle_content, encoding="utf-8")
+        video_filter += "," + _subtitle_video_filter(subtitle_path)
     command = [
         "ffmpeg", "-hide_banner", "-loglevel", "error", "-nostats",
         "-progress", "pipe:1", "-y", "-ss", str(params["start_seconds"]),
         "-i", job["input_path"], "-t", str(duration),
-        "-map", "0:v:0", "-map", "0:a?", "-vf",
-        "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280",
+        "-map", "0:v:0", "-map", "0:a?", "-vf", video_filter,
         "-c:v", "libx264", "-preset", "ultrafast", "-crf", "23",
         "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart",
         job["output_path"],
@@ -272,6 +330,7 @@ async def enqueue_render_job(
     start_seconds: float = Form(...),
     end_seconds: float = Form(...),
     rights_confirmed: bool = Form(...),
+    subtitles_json: str = Form("[]"),
 ):
     if not rights_confirmed:
         raise HTTPException(400, "Konfirmasikan bahwa kamu memiliki hak atau izin untuk memproses video ini.")
@@ -304,12 +363,19 @@ async def enqueue_render_job(
                 _write_upload_chunk(target, chunk, total, JOB_ROOT)
         if total == 0:
             raise HTTPException(400, "File video kosong.")
+        try:
+            subtitle_segments = json.loads(subtitles_json or "[]")
+        except json.JSONDecodeError:
+            raise HTTPException(400, "Data subtitle tidak valid.") from None
+        if not isinstance(subtitle_segments, list) or len(subtitle_segments) > 5000:
+            raise HTTPException(400, "Data subtitle tidak valid atau terlalu banyak.")
         source_duration = await run_in_threadpool(_probe_duration, source_path)
         if source_duration > MAX_SOURCE_SECONDS or end_seconds > source_duration + 0.25:
             raise HTTPException(400, "Rentang klip melebihi durasi sumber atau video terlalu panjang.")
         try:
             job = JOB_STORE.enqueue("render", source_path, output_path, {
                 "start_seconds": start_seconds, "end_seconds": end_seconds,
+                "subtitles": subtitle_segments,
             }, max_pending=MAX_PENDING_RENDER_JOBS)
         except QueueFullError:
             raise HTTPException(429, "Antrean render sedang penuh. Tunggu pekerjaan sebelumnya selesai.",
