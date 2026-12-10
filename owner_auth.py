@@ -177,7 +177,7 @@ class OwnerAuthMiddleware:
                     break
             form = parse_qs(b"".join(chunks).decode("utf-8", errors="replace"))
             supplied = form.get("password", [""])[0]
-            if not hmac.compare_digest(supplied, password):
+            if not hmac.compare_digest(supplied.encode("utf-8"), password.encode("utf-8")):
                 _record_failure(client, now)
                 await _response(send, 401, b"Kata sandi salah. Kembali dan coba lagi.")()
                 return
