@@ -426,6 +426,8 @@ async def enqueue_render_job(
         if not source_path.is_file():
             raise HTTPException(410, "File sumber analisis sudah tidak tersedia. Unggah dan analisis video kembali.")
         suffix = source_path.suffix.lower()
+        if suffix not in ALLOWED_SUFFIXES:
+            raise HTTPException(415, "Format video sumber tidak didukung.")
     else:
         if video is None:
             raise HTTPException(400, "Pilih video atau gunakan hasil analisis yang masih tersimpan.")
@@ -449,9 +451,10 @@ async def enqueue_render_job(
     total = 0
     try:
         if analysis_job is not None:
-            source_size = source_path.stat().st_size
+            analysis_source = Path(analysis_job["input_path"])
+            source_size = analysis_source.stat().st_size
             _ensure_disk_space(source_size, JOB_ROOT)
-            shutil.copy2(Path(analysis_job["input_path"]), source_path)
+            shutil.copy2(analysis_source, source_path)
             total = source_size
         else:
             _ensure_disk_space(MAX_UPLOAD_BYTES, JOB_ROOT)
