@@ -7,11 +7,11 @@ This project is for one private owner using an Android phone. It is not a public
 - YouTube URL validation and public metadata lookup.
 - faster-whisper transcription and transcript-based candidate ranking.
 - Synchronous FFmpeg render path with basic subtitles.
-- SQLite persistent render queue with progress, cancellation, download, and stale-job recovery.
+- SQLite persistent media queue for analysis and rendering, with progress, cancellation, download, and stale-job recovery.
 - Browser-local Whisper/FFmpeg WebAssembly prototype.
 
 ## Priority 1 — make the core workflow reliable
-1. Make the queued renderer use the same subtitle pipeline as the synchronous renderer.
+1. Verify analysis cancellation, process recovery, and result retrieval on a mounted persistent volume.
 2. Add a worker-supervision test: simulated crash, restart, and cancellation behavior.
 3. Verify queue cancellation does not leave partial MP4 files or stuck job records.
 4. Add cleanup for abandoned temporary upload directories after interrupted uploads.
@@ -41,7 +41,7 @@ This project is for one private owner using an Android phone. It is not a public
 ## Release checklist
 - [ ] Automated CI passes on the exact branch head.
 - [ ] Worker crash/restart and cancellation tests pass.
-- [ ] Queued render includes subtitles and produces a valid MP4.
+- [x] Queued render includes subtitles and produces a valid MP4.\n- [x] Transcription runs in the persistent analysis queue with stored results and cancellation.
 - [ ] Real authorized video completes end-to-end.
 - [ ] Output plays and downloads on physical Android.
 - [ ] Persistent storage survives a server restart.
