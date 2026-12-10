@@ -19,10 +19,12 @@ This project is for one private owner using an Android phone. It is not a public
 6. Verify a short real authorized video from upload through playable MP4 download.
 
 ## Priority 2 — improve clip selection
-1. Improve transcript segmentation and candidate scoring.
-2. Include context around a punchline so clips do not start or end abruptly.
-3. Let the owner preview and adjust start/end times before rendering.
-4. Clearly label heuristic scores as suggestions, not predictions of virality.
+1. [x] Improve transcript window scoring with opening hooks/questions, reaction signals, sentence completion, word variety, and filler penalties.
+2. [x] Evaluate nearby setup context when a window begins around a reaction or punchline.
+3. [x] Suppress near-duplicate overlapping candidate suggestions.
+4. [ ] Verify candidate quality against a manually reviewed set of real Indonesian conversations and comedy clips.
+5. [ ] Add owner preview and adjustable start/end times before rendering.
+6. Clearly label heuristic scores as suggestions, not predictions of virality.
 
 ## Priority 3 — Android usability
 1. Test the full flow on a physical Android phone.
