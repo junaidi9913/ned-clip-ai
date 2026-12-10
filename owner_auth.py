@@ -145,12 +145,12 @@ class OwnerAuthMiddleware:
 
         if path == "/login" and method == "POST":
             if not _same_origin(headers):
-                await _response(send, send, 403, b"Permintaan login ditolak.")()
+                await _response(send, 403, b"Permintaan login ditolak.")()
                 return
             client = (scope.get("client") or ("unknown", 0))[0]
             now = int(time.time())
             if not _login_allowed(client, now):
-                await _response(send, send, 429, b"Terlalu banyak percobaan. Coba lagi dalam 10 menit.")()
+                await _response(send, 429, b"Terlalu banyak percobaan. Coba lagi dalam 10 menit.")()
                 return
             chunks = []
             size = 0
@@ -161,7 +161,7 @@ class OwnerAuthMiddleware:
                 chunk = message.get("body", b"")
                 size += len(chunk)
                 if size > 8192:
-                    await _response(send, send, 413, b"Form terlalu besar.")()
+                    await _response(send, 413, b"Form terlalu besar.")()
                     return
                 chunks.append(chunk)
                 if not message.get("more_body", False):
@@ -170,7 +170,7 @@ class OwnerAuthMiddleware:
             supplied = form.get("password", [""])[0]
             if not hmac.compare_digest(supplied, password):
                 _record_failure(client, now)
-                await _response(send, send, 401, b"Kata sandi salah. Kembali dan coba lagi.")()
+                await _response(send, 401, b"Kata sandi salah. Kembali dan coba lagi.")()
                 return
             _LOGIN_ATTEMPTS.pop(client, None)
             secure = os.getenv("NED_COOKIE_SECURE", "true").strip().lower() not in {"0", "false", "no"}
@@ -178,17 +178,17 @@ class OwnerAuthMiddleware:
             if secure:
                 cookie += "; Secure"
             await _response(
-                send, send, 303, b"",
+                send, 303, b"",
                 [(b"location", b"/"), (b"set-cookie", cookie.encode("ascii"))],
             )()
             return
 
         if path == "/login":
-            await _response(send, send, 405, b"Metode tidak diizinkan.")()
+            await _response(send, 405, b"Metode tidak diizinkan.")()
             return
 
         if method not in {"GET", "HEAD", "OPTIONS"} and not _same_origin(headers):
-            await _response(send, send, 403, b"Permintaan lintas situs ditolak.")()
+            await _response(send, 403, b"Permintaan lintas situs ditolak.")()
             return
 
         session = _cookie_value(headers)
@@ -204,7 +204,7 @@ class OwnerAuthMiddleware:
                     await send({"type": "http.response.body", "body": body})
                 await emit_api()
             else:
-                await _response(send, send, 303, b"", [(b"location", b"/login")])()
+                await _response(send, 303, b"", [(b"location", b"/login")])()
             return
 
         await self.app(scope, receive, send)
