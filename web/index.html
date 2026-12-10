@@ -17,7 +17,7 @@
 <div class="progress" style="height:9px;background:#302741;border-radius:20px;overflow:hidden;margin-top:12px"><div id="jobProgress" style="height:100%;width:0;background:linear-gradient(90deg,#8650f4,#13bcd9);transition:width .2s"></div></div>
 <div class="status" id="renderStatus" role="status" aria-live="polite">Maksimal file 500 MB dan durasi klip 180 detik. Proses tersimpan di antrean server.</div><a class="download" id="download" hidden>UNDUH MP4 KE HP</a>
 </section>
-<section class="card"><b>Fitur yang tersedia</b><div class="features"><div class="feature"><b>01 · Transkripsi Audio</b>Mengubah percakapan dalam video menjadi teks.</div><div class="feature"><b>02 · Saran Timestamp</b>Memilih potongan berdasarkan pola teks, bukan jaminan viral.</div><div class="feature"><b>03 · Subtitle</b>Belum dibakar pada jalur antrean render baru; fitur ini masih perlu diintegrasikan.</div><div class="feature"><b>04 · Ekspor MP4</b>Video vertikal 9:16 yang bisa diunduh ke HP.</div></div><p class="hint">Analisis hanya memakai transkrip audio; belum memahami isi visual video. Ekspor antrean saat ini membuat crop vertikal MP4 tanpa subtitle tertanam.</p></section>
+<section class="card"><b>Fitur yang tersedia</b><div class="features"><div class="feature"><b>01 · Transkripsi Audio</b>Mengubah percakapan dalam video menjadi teks.</div><div class="feature"><b>02 · Saran Timestamp</b>Memilih potongan berdasarkan pola teks, bukan jaminan viral.</div><div class="feature"><b>03 · Subtitle Otomatis</b>Transkrip Whisper dapat dibakar ke video jika analisis dijalankan lebih dahulu.</div><div class="feature"><b>04 · Ekspor MP4</b>Video vertikal 9:16 yang bisa diunduh ke HP.</div></div><p class="hint">Analisis hanya memakai transkrip audio; belum memahami isi visual video. Subtitle berasal dari segmen transkrip Whisper dan waktunya mengikuti timestamp segmen, bukan penyelarasan kata per kata.</p></section>
 <details class="card"><summary style="font-weight:700;cursor:pointer">Pengaturan koneksi</summary><label for="apiBase">Alamat API server</label><input class="field" id="apiBase" type="url" inputmode="url" placeholder="Kosongkan jika halaman dan API satu server"><p class="hint">Jika aplikasi dibuka dari Cloudflare Pages, masukkan URL API yang mendukung pemrosesan video. Halaman statis membutuhkan alamat backend FastAPI untuk analisis dan rendering.</p><button class="btn" id="saveApi" type="button">SIMPAN KONEKSI</button><div class="hint" id="apiSaved"></div></details>
 <section class="card" style="border-color:#7654bd;background:linear-gradient(135deg,#211735,#151126)"><span class="pill">VERSI BARU · BETA LOKAL</span><h2 style="font-size:19px;margin:12px 0 6px">⚡ AI Auto Editor — Tanpa Backend</h2><p class="hint">Coba editor lokal: AI mentranskripsi, memilih satu momen, membuat subtitle, lalu merender MP4 langsung di perangkat. Masih beta dan membutuhkan unduhan model AI/library pertama kali.</p><a href="./local-editor.html" class="download" style="display:block;text-decoration:none;text-align:center;background:#6d45c7;color:white;padding:14px;border-radius:12px;font-weight:800">BUKA LOCAL AI EDITOR</a></section>
 <footer class="foot">NED CLIP AI · Dibangun untuk digunakan dari HP Android</footer></main>
@@ -38,7 +38,7 @@ $('analyze').addEventListener('click',async()=>{
   const body=new FormData();body.append('video',file);body.append('rights_confirmed','true');
   const response=await fetch(normalizeApiBase()+'/api/analyze-video',{method:'POST',body});
   const data=await response.json();if(!response.ok)throw new Error(data.detail||'Analisis gagal.');
-  analyzedSegments=data.segments||[];$('analysisStatus').textContent=data.message+' Bahasa terdeteksi: '+data.language+'.';
+  analyzedSegments=data.segments||[];$('analysisStatus').textContent=data.message+' Bahasa terdeteksi: '+data.language+'. Subtitle dari transkrip ini akan disertakan saat render.';
   if(!data.candidates.length){$('analysisStatus').textContent+=' Belum ada kandidat yang cukup panjang; kamu bisa mengatur timestamp secara manual.';return}
   data.candidates.forEach((candidate,index)=>{
    const button=document.createElement('button');button.type='button';button.className='btn';button.style.textAlign='left';
@@ -87,7 +87,7 @@ $('render').addEventListener('click',async()=>{
  if(file.size>500*1024*1024){$('renderStatus').textContent='Ukuran file maksimal 500 MB.';return}
  $('render').disabled=true;$('download').hidden=true;$('jobProgress').style.width='0%';$('renderStatus').textContent='Mengunggah video dan memasukkannya ke antrean server...';
  try{
-  const body=new FormData();body.append('video',file);body.append('start_seconds',String(start));body.append('end_seconds',String(end));body.append('rights_confirmed','true');
+  const body=new FormData();body.append('video',file);body.append('start_seconds',String(start));body.append('end_seconds',String(end));body.append('rights_confirmed','true');body.append('subtitles_json',JSON.stringify(analyzedSegments));
   const response=await fetch(normalizeApiBase()+'/api/jobs/render',{method:'POST',body});const data=await response.json();
   if(!response.ok)throw new Error(data.detail||'Tidak dapat membuat pekerjaan.');
   activeJobId=data.job.id;localStorage.setItem('nedClipActiveJob',activeJobId);
