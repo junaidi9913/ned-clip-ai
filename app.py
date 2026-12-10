@@ -1,6 +1,7 @@
 """NED Clip AI API — metadata inspection and authorized-file clip rendering MVP."""
 import asyncio
 import json
+import logging
 import math
 import os
 import shutil
@@ -211,6 +212,9 @@ async def _execute_render_job(job):
         _ACTIVE_JOB_PROCESSES.pop(job["id"], None)
 
 
+logger = logging.getLogger("ned_clip_ai.worker")
+
+
 async def _job_worker():
     last_cleanup = 0.0
     last_recovery = 0.0
@@ -229,11 +233,26 @@ async def _job_worker():
         await _execute_render_job(job)
 
 
+async def _supervise_job_worker():
+    """Restart the queue loop after unexpected failures instead of silently losing it."""
+    retry_delay = 1
+    while True:
+        try:
+            await _job_worker()
+            raise RuntimeError("Render worker exited unexpectedly")
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Render worker crashed; restarting in %s second(s)", retry_delay)
+            await asyncio.sleep(retry_delay)
+            retry_delay = min(retry_delay * 2, 30)
+
+
 @app.on_event("startup")
 async def _start_job_worker():
     JOB_STORE.recover_interrupted()
     _cleanup_expired_jobs()
-    app.state.job_worker_task = asyncio.create_task(_job_worker())
+    app.state.job_worker_task = asyncio.create_task(_supervise_job_worker())
 
 
 @app.on_event("shutdown")
