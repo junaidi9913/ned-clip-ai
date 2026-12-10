@@ -250,6 +250,12 @@ class JobStore:
             db.commit()
         return [dict(row) for row in rows]
 
+    def all_media_paths(self):
+        """Return input/output paths for every retained job, regardless of state."""
+        with self._connect() as db:
+            rows = db.execute("SELECT input_path, output_path FROM jobs").fetchall()
+        return [value for row in rows for value in (row["input_path"], row["output_path"])]
+
     def cancel_requested(self, job_id):
         job = self.get(job_id)
         return bool(job and job["cancel_requested"])
