@@ -1,4 +1,4 @@
-const CACHE='ned-clip-ai-local-v3';
+const CACHE='ned-clip-ai-local-v4';
 const CORE=[
   './local-editor.html',
   './manifest.webmanifest',
