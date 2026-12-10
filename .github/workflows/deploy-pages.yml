@@ -32,7 +32,6 @@ jobs:
         run: |
           mkdir -p _site
           cp -R web/. _site/
-          cp web/local-editor.html _site/index.html
       - name: Upload static local editor
         uses: actions/upload-pages-artifact@v3
         with:
