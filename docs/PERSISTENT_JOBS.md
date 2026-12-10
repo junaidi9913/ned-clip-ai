@@ -17,10 +17,11 @@ The render queue is intended for one owner on one server.
 - SQLite is suitable for this single-server personal setup. Do not run multiple independent app servers against separate local databases.
 
 ## Recovery and cleanup
-- Running jobs use heartbeat timestamps.
+- Running jobs use heartbeat timestamps; Whisper transcription refreshes its heartbeat every five seconds while native inference runs.
 - Stale running jobs are recovered when the application starts or the worker checks the queue.
 - Graceful shutdown requeues an active job unless cancellation was requested.
 - Completed/failed/cancelled job artifacts are pruned after the configured retention period (24 hours by default).
+- Startup/periodic maintenance removes only unreferenced job directories older than one hour, covering uploads interrupted before their database record was created.
 - Abrupt termination with a real mounted volume still needs a manual deployment-level test.
 
 ## Current limitations
