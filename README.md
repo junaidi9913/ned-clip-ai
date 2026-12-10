@@ -13,7 +13,7 @@ NED Clip AI is a private, single-owner tool intended for use by its owner from a
 
 ## Important limitations
 - A YouTube URL provides metadata only. It does not provide the video file.
-- The new persistent queue currently renders a vertical crop but does not burn subtitles into that queued output. Use the synchronous editor for its existing subtitle path.
+- The persistent render queue can burn timestamped Whisper transcript segments into the vertical MP4 when analysis is run before rendering. Timing follows Whisper segment timestamps, not word-level alignment.
 - Moment suggestions are transcript heuristics. Visual scene understanding, reliable joke detection, and viral prediction are not implemented.
 - The browser-only editor is experimental and may exceed Android memory limits.
 - No physical Android end-to-end test has been completed yet.
