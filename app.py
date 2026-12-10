@@ -164,7 +164,7 @@ def _subtitle_srt_content(segments, clip_start, clip_end):
         if not math.isfinite(seg_start) or not math.isfinite(seg_end):
             continue
         caption = str(item.get("text", "")).replace("-->", "→")
-        caption = caption.replace("\\r", " ").replace("\\n", " ")
+        caption = caption.replace("\r", " ").replace("\n", " ")
         caption = caption.replace("{", "(").replace("}", ")").strip()[:300]
         start = max(seg_start, clip_start)
         end = min(seg_end, clip_end)
@@ -177,7 +177,7 @@ def _subtitle_srt_content(segments, clip_start, clip_end):
             "",
         ])
         index += 1
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def _subtitle_video_filter(subtitle_path):
