@@ -15,11 +15,11 @@
 2. Supply the actual source video file separately; the URL itself is not downloaded.
 3. Transcribe the source and inspect heuristic clip suggestions.
 4. Select a time range.
-5. Use the synchronous editor path for the existing subtitle-enabled render, or use the persistent queue for crop/encode with progress, cancellation, and download.
+5. Use the persistent queue for vertical crop/encode, optional transcript subtitle burn-in, progress, cancellation, and download.
 6. Download and verify the MP4 on Android.
 
 ## Known gaps
-- The persistent queue does not yet share the subtitle-burn pipeline with the synchronous renderer.
+- Subtitle timing follows Whisper segment timestamps; word-level alignment and animated caption styling are not implemented.
 - The AI does not understand visual scenes, joke timing, story arcs, or guaranteed virality.
 - Automatic hook/title/description/thumbnail/hashtag generation is not a complete pipeline.
 - Transcription and analysis are not yet part of the persistent job queue.
