@@ -24,6 +24,7 @@
 <script>
 const $=id=>document.getElementById(id);
 let analyzedSegments=[];
+$('videoFile').addEventListener('change',()=>{analyzedSegments=[];$('candidates').replaceChildren();$('analysisStatus').textContent='File video berubah. Jalankan analisis lagi agar subtitle sesuai dengan video baru.';});
 const normalizeApiBase=()=>String(localStorage.getItem('nedClipApiBase')||'').replace(/\/+$/,'');
 if($('apiBase')) $('apiBase').value=normalizeApiBase();
 $('saveApi')?.addEventListener('click',()=>{const v=$('apiBase').value.trim().replace(/\/+$/,'');if(v&&!v.startsWith('https://')){$('apiSaved').textContent='Alamat API harus diawali https://';return}localStorage.setItem('nedClipApiBase',v);$('apiBase').value=v;$('apiSaved').textContent='Alamat server tersimpan di perangkat ini.'});
