@@ -45,7 +45,7 @@ def cleanup_orphan_workdirs(job_root, referenced_paths, min_age_seconds=3600, no
 
     current_time = time.time() if now is None else float(now)
     removed = []
-    safe_names = re.compile(r"(?:analysis-[0-9a-f]{32}|[0-9a-f]{32})\\Z")
+    safe_names = re.compile(r"(?:analysis-[0-9a-f]{32}|[0-9a-f]{32})$")
     for child in root.iterdir():
         if child.is_symlink() or not child.is_dir() or not safe_names.fullmatch(child.name):
             continue
