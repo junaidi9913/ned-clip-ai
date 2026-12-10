@@ -7,7 +7,6 @@ services:
     numInstances: 1
     autoDeployTrigger: checksPass
     healthCheckPath: /health
-    maxShutdownDelaySeconds: 300
     disk:
       name: ned-clip-data
       mountPath: /app/data
