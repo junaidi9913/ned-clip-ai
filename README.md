@@ -21,6 +21,7 @@ NED Clip AI is a single-owner tool intended to be operated from an Android phone
 - The browser-only editor is experimental and may exceed Android memory limits.
 - No physical Android end-to-end test or real abrupt-restart test on a mounted persistent volume has been completed.
 - CI passing does not mean the app is deployed or proven on a physical phone.
+- The private Docker Compose profile enables a single-owner password gate by default. Bare Python runs leave the gate disabled unless `NED_REQUIRE_AUTH=true` is configured with strong credentials.
 
 ## Run with Docker Compose
 Requires Docker Engine and the Docker Compose plugin.
@@ -33,7 +34,7 @@ docker compose logs -f ned-clip-ai
 
 The service binds to `127.0.0.1:10000` by default, so it is reachable only from the same host. This safe default does not automatically make the app accessible from a separate Android phone. For phone access, use a private VPN or a firewall-restricted private route; do not expose the API directly to the public internet without access protection.
 
-See [Private deployment guide](docs/PRIVATE_DEPLOYMENT.md).
+See [Private deployment guide](docs/PRIVATE_DEPLOYMENT.md). Docker Compose requires a single-owner password and signing secret by default; unauthenticated public access is not the intended deployment mode.
 
 ## Storage
 Docker Compose creates persistent named volumes:
