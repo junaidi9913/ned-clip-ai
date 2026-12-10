@@ -22,7 +22,7 @@
 - Subtitle timing follows Whisper segment timestamps; word-level alignment and animated caption styling are not implemented.
 - The AI does not understand visual scenes, joke timing, story arcs, or guaranteed virality.
 - Automatic hook/title/description/thumbnail/hashtag generation is not a complete pipeline.
-- Transcription and analysis are not yet part of the persistent job queue.
+- Analysis and rendering now share the persistent queue; the worker processes one media job at a time. Physical process-kill recovery with a mounted persistent volume still needs deployment validation.
 - The browser-local editor may exceed mobile memory limits.
 - Physical Android end-to-end validation and a real abrupt process-restart test on persistent storage remain outstanding.
 
