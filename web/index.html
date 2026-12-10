@@ -63,7 +63,7 @@ $('analyze').addEventListener('click',async()=>{
  $('analysisStatus').textContent='Mengunggah video ke antrean analisis. Kamu dapat meninggalkan halaman dan memeriksa kembali progresnya...';
  try{
   const body=new FormData();body.append('video',file);body.append('rights_confirmed','true');
-  localStorage.setItem('nedClipAnalysisSignature',fileSignature(file));
+  localStorage.setItem('nedClipAnalysisSignature',fileSignature(file));localStorage.removeItem('nedClipLastAnalysisJob');
   const response=await fetch(normalizeApiBase()+'/api/jobs/analyze',{method:'POST',body});
   const data=await response.json();if(!response.ok)throw new Error(data.detail||'Tidak dapat membuat pekerjaan analisis.');
   activeJobId=data.job.id;activeJobKind='analysis';localStorage.setItem('nedClipActiveJob',activeJobId);localStorage.setItem('nedClipActiveKind','analysis');
