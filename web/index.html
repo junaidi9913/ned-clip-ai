@@ -92,9 +92,9 @@ async function monitorJob(jobId){
    $('download').href=normalizeApiBase()+job.download_url;$('download').download='NED-Clip-AI.mp4';$('download').hidden=false;
    localStorage.removeItem('nedClipActiveJob');localStorage.removeItem('nedClipActiveKind');activeJobId=null;activeJobKind='render';return;
   }else if(job.state==='cancelled'){
-   $('renderStatus').textContent='Pekerjaan berhasil dibatalkan.';localStorage.removeItem('nedClipActiveJob');activeJobId=null;return;
+   $('renderStatus').textContent='Pekerjaan berhasil dibatalkan.';localStorage.removeItem('nedClipActiveJob');localStorage.removeItem('nedClipActiveKind');activeJobId=null;activeJobKind='render';return;
   }else if(job.state==='failed'){
-   localStorage.removeItem('nedClipActiveJob');activeJobId=null;throw new Error('Rendering gagal ('+(job.error_code||'UNKNOWN')+'). Coba file atau rentang waktu lain.');
+   localStorage.removeItem('nedClipActiveJob');localStorage.removeItem('nedClipActiveKind');activeJobId=null;activeJobKind='render';throw new Error('Rendering gagal ('+(job.error_code||'UNKNOWN')+'). Coba file atau rentang waktu lain.');
   }
   await wait(1100);
  }
@@ -124,7 +124,12 @@ $('render').addEventListener('click',async()=>{
  finally{$('render').disabled=false;$('cancelRender').disabled=true;}
 });
 if(activeJobId){
- $('renderStatus').textContent='Memulihkan status pekerjaan sebelumnya...';
- monitorJob(activeJobId).catch(error=>{$('renderStatus').textContent='Status pekerjaan tidak tersedia: '+error.message;});
+ if(activeJobKind==='analysis'){
+  $('analysisStatus').textContent='Memulihkan status analisis sebelumnya...';
+  monitorAnalysisJob(activeJobId).catch(error=>{$('analysisStatus').textContent='Status analisis tidak tersedia: '+error.message;});
+ }else{
+  $('renderStatus').textContent='Memulihkan status pekerjaan sebelumnya...';
+  monitorJob(activeJobId).catch(error=>{$('renderStatus').textContent='Status pekerjaan tidak tersedia: '+error.message;});
+ }
 }
 </script></body></html>
