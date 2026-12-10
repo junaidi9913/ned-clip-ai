@@ -404,17 +404,34 @@ async def _stop_job_worker():
 
 @app.post("/api/jobs/render")
 async def enqueue_render_job(
-    video: UploadFile = File(...),
+    video: UploadFile = File(None),
     start_seconds: float = Form(...),
     end_seconds: float = Form(...),
     rights_confirmed: bool = Form(...),
     subtitles_json: str = Form("[]"),
+    analysis_job_id: str = Form(""),
 ):
     if not rights_confirmed:
         raise HTTPException(400, "Konfirmasikan bahwa kamu memiliki hak atau izin untuk memproses video ini.")
-    suffix = Path(video.filename or "").suffix.lower()
-    if suffix not in ALLOWED_SUFFIXES or (video.content_type and video.content_type not in ALLOWED_VIDEO_TYPES):
-        raise HTTPException(415, "Format video tidak didukung.")
+    analysis_job = None
+    if analysis_job_id:
+        analysis_job = JOB_STORE.get(analysis_job_id)
+        if analysis_job is None or analysis_job.get("kind") != "analysis" or analysis_job.get("state") != "succeeded":
+            raise HTTPException(404, "Hasil analisis tidak ditemukan atau belum selesai. Jalankan analisis kembali.")
+        source_path = Path(analysis_job["input_path"]).resolve()
+        try:
+            source_path.relative_to(JOB_ROOT.resolve())
+        except ValueError:
+            raise HTTPException(400, "Lokasi sumber analisis tidak valid.") from None
+        if not source_path.is_file():
+            raise HTTPException(410, "File sumber analisis sudah tidak tersedia. Unggah dan analisis video kembali.")
+        suffix = source_path.suffix.lower()
+    else:
+        if video is None:
+            raise HTTPException(400, "Pilih video atau gunakan hasil analisis yang masih tersimpan.")
+        suffix = Path(video.filename or "").suffix.lower()
+        if suffix not in ALLOWED_SUFFIXES or (video.content_type and video.content_type not in ALLOWED_VIDEO_TYPES):
+            raise HTTPException(415, "Format video tidak didukung.")
     if (not math.isfinite(start_seconds) or not math.isfinite(end_seconds)
             or start_seconds < 0 or end_seconds <= start_seconds or end_seconds - start_seconds > MAX_CLIP_SECONDS):
         raise HTTPException(400, "Rentang waktu klip tidak valid.")
@@ -424,7 +441,6 @@ async def enqueue_render_job(
     if JOB_STORE.pending_count() >= MAX_PENDING_RENDER_JOBS:
         raise HTTPException(429, "Antrean render sedang penuh. Tunggu pekerjaan sebelumnya selesai.",
                             headers={"Retry-After": "30"})
-    _ensure_disk_space(MAX_UPLOAD_BYTES, JOB_ROOT)
     job_id = __import__("uuid").uuid4().hex
     workdir = JOB_ROOT / job_id
     workdir.mkdir(parents=True, exist_ok=False)
@@ -432,15 +448,22 @@ async def enqueue_render_job(
     output_path = workdir / "NED-Clip-AI.mp4"
     total = 0
     try:
-        with source_path.open("wb") as target:
-            while True:
-                chunk = await video.read(1024 * 1024)
-                if not chunk:
-                    break
-                total += len(chunk)
-                _write_upload_chunk(target, chunk, total, JOB_ROOT)
-        if total == 0:
-            raise HTTPException(400, "File video kosong.")
+        if analysis_job is not None:
+            source_size = source_path.stat().st_size
+            _ensure_disk_space(source_size, JOB_ROOT)
+            shutil.copy2(Path(analysis_job["input_path"]), source_path)
+            total = source_size
+        else:
+            _ensure_disk_space(MAX_UPLOAD_BYTES, JOB_ROOT)
+            with source_path.open("wb") as target:
+                while True:
+                    chunk = await video.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    _write_upload_chunk(target, chunk, total, JOB_ROOT)
+            if total == 0:
+                raise HTTPException(400, "File video kosong.")
         try:
             subtitle_segments = json.loads(subtitles_json or "[]")
         except json.JSONDecodeError:
@@ -463,7 +486,8 @@ async def enqueue_render_job(
         shutil.rmtree(workdir, ignore_errors=True)
         raise
     finally:
-        await video.close()
+        if video is not None:
+            await video.close()
 
 
 @app.get("/api/jobs/{job_id}")
