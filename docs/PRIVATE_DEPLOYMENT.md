@@ -9,9 +9,24 @@ This guide is for one owner running NED Clip AI on a trusted computer/server and
 - A persistent disk for Docker volumes.
 - The Android phone and server must have a private, trusted way to reach each other if they are separate devices.
 
+## Configure owner login
+
+Authentication is enabled by default in Docker Compose. Create a local `.env` file beside `docker-compose.yml` and set:
+
+```dotenv
+NED_REQUIRE_AUTH=true
+NED_AUTH_PASSWORD=use-a-unique-password-at-least-14-characters
+NED_AUTH_SECRET=replace-with-a-random-secret-at-least-32-characters
+NED_COOKIE_SECURE=true
+```
+
+Use a password that is not reused elsewhere. Generate the secret with a password manager or a cryptographically secure generator; do not commit `.env` to Git. For plain local HTTP testing only, set `NED_COOKIE_SECURE=false`. On an HTTPS deployment, keep it `true`. If auth is enabled and either secret is missing or too short, the app refuses to start.
+
+The login session is stored in an HttpOnly, SameSite=Strict cookie and expires after 12 hours. Login attempts are throttled in-process. `/health` is the only application route left public; all app pages, uploads, job APIs, and MP4 downloads require the owner session. State-changing requests must carry a same-origin Origin header.
+
 ## Start locally
 
-From the repository directory:
+From the repository directory, after creating `.env`:
 
 ```bash
 docker compose up -d --build
@@ -46,6 +61,6 @@ docker compose down
 ## Limitations
 
 - This configuration does not create a public URL or a hosted service.
-- It does not add login/authentication. Keep access private.
+- It adds a single-owner password gate when `NED_REQUIRE_AUTH=true` (the Docker Compose default). Keep the password and signing secret private. This is not a multi-user account system.
 - It does not provide unlimited free compute or storage.
 - CI validates the image build and software tests, but a real persistent-volume power-loss/restart test and physical Android end-to-end test are still required before calling the app ready.
