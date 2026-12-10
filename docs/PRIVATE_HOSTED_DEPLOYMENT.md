@@ -21,7 +21,7 @@ The app stores its SQLite queue, uploaded videos, job results, and MP4 files und
 
 - `NED_JOB_ROOT=/app/data/jobs`
 - `NED_JOB_DB=/app/data/ned-jobs.sqlite3`
-- `HF_HOME=/models/huggingface` (prefer a persistent model cache if the selected platform supports it).
+- `HF_HOME=/app/data/models` so the Whisper model cache is also stored on the persistent disk.
 
 Keep this service to one instance: the current queue and concurrency limits are process-local, and SQLite is intended for this private single-owner deployment. Do not scale horizontally.
 
