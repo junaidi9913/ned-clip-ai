@@ -67,11 +67,7 @@ class PersistentAnalysisPipelineTests(unittest.TestCase):
         claimed = self.store.claim_next()
         self.store.finish(claimed["id"], "succeeded")
 
-        with patch.object(ned_app, "JOB_STORE", self.store), \\
-             patch.object(ned_app, "JOB_ROOT", self.root / "jobs"), \\
-             patch.object(ned_app, "_probe_duration", return_value=3.0), \\
-             patch.object(ned_app, "_ensure_disk_space"), \\
-             patch.object(ned_app.shutil, "which", return_value="/usr/bin/ffmpeg"):
+        with patch.object(ned_app, "JOB_STORE", self.store), patch.object(ned_app, "JOB_ROOT", self.root / "jobs"), patch.object(ned_app, "_probe_duration", return_value=3.0), patch.object(ned_app, "_ensure_disk_space"), patch.object(ned_app.shutil, "which", return_value="/usr/bin/ffmpeg"):
             response = asyncio.run(ned_app.enqueue_render_job(
                 video=None,
                 start_seconds=0.5,
@@ -94,9 +90,7 @@ class PersistentAnalysisPipelineTests(unittest.TestCase):
         analysis_job = self.store.enqueue(
             "analysis", analysis_source, self.root / "unfinished.json", {"model": "tiny"}
         )
-        with patch.object(ned_app, "JOB_STORE", self.store), \\
-             patch.object(ned_app, "JOB_ROOT", self.root), \\
-             patch.object(ned_app.shutil, "which", return_value="/usr/bin/ffmpeg"):
+        with patch.object(ned_app, "JOB_STORE", self.store), patch.object(ned_app, "JOB_ROOT", self.root), patch.object(ned_app.shutil, "which", return_value="/usr/bin/ffmpeg"):
             with self.assertRaises(ned_app.HTTPException) as error:
                 asyncio.run(ned_app.enqueue_render_job(
                     video=None,
