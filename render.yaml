@@ -1,0 +1,35 @@
+services:
+  - type: web
+    name: ned-clip-ai-private
+    runtime: docker
+    plan: 1c-2g
+    region: singapore
+    numInstances: 1
+    autoDeployTrigger: checksPass
+    healthCheckPath: /health
+    maxShutdownDelaySeconds: 300
+    disk:
+      name: ned-clip-data
+      mountPath: /app/data
+      sizeGB: 10
+    envVars:
+      - key: NED_REQUIRE_AUTH
+        value: "true"
+      - key: NED_APP_USERNAME
+        sync: false
+      - key: NED_APP_PASSWORD
+        sync: false
+      - key: NED_JOB_ROOT
+        value: /app/data/jobs
+      - key: NED_JOB_DB
+        value: /app/data/ned-jobs.sqlite3
+      - key: HF_HOME
+        value: /app/data/models
+      - key: NED_MAX_PENDING_RENDER_JOBS
+        value: "5"
+      - key: NED_MAX_CONCURRENT_MEDIA_JOBS
+        value: "1"
+      - key: NED_MAX_CONCURRENT_RENDER_JOBS
+        value: "1"
+      - key: NED_JOB_RETENTION_SECONDS
+        value: "86400"
