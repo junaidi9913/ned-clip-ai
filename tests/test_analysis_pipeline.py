@@ -69,6 +69,10 @@ class PersistentAnalysisPipelineTests(unittest.TestCase):
             response = ned_app.get_job_status(job["id"])
         self.assertEqual(response["result"]["language"], "id")
         self.assertIsNone(response["job"]["download_url"])
+        with patch.object(ned_app, "JOB_STORE", self.store):
+            with self.assertRaises(ned_app.HTTPException) as error:
+                ned_app.download_job(job["id"])
+        self.assertEqual(error.exception.status_code, 400)
 
 
 if __name__ == "__main__":
