@@ -95,7 +95,7 @@ async function monitorAnalysisJob(jobId){
    });
    localStorage.removeItem('nedClipActiveJob');localStorage.removeItem('nedClipActiveKind');activeJobId=null;activeJobKind='render';$('cancelRender').disabled=true;$('videoFile').disabled=false;return;
   }else if(job.state==='cancelled'){
-   $('analysisStatus').textContent='Analisis berhasil dibatalkan.';localStorage.removeItem('nedClipActiveJob');localStorage.removeItem('nedClipActiveKind');activeJobId=null;activeJobKind='render';$('cancelRender').disabled=true;return;
+   $('analysisStatus').textContent='Analisis berhasil dibatalkan.';localStorage.removeItem('nedClipActiveJob');localStorage.removeItem('nedClipActiveKind');activeJobId=null;activeJobKind='render';$('cancelRender').disabled=true;$('videoFile').disabled=false;return;
   }else if(job.state==='failed'){
    localStorage.removeItem('nedClipActiveJob');localStorage.removeItem('nedClipActiveKind');activeJobId=null;activeJobKind='render';$('cancelRender').disabled=true;$('videoFile').disabled=false;
    throw new Error('Analisis gagal ('+(job.error_code||'UNKNOWN')+'). Coba file atau model lebih ringan.');
