@@ -24,7 +24,7 @@ from youtube_utils import parse_youtube_url
 from clip_ai import rank_clip_candidates
 from job_store import JobStore, QueueFullError
 from job_maintenance import await_with_heartbeat, cleanup_orphan_workdirs
-from owner_auth import OwnerAuthMiddleware
+from owner_auth import OwnerAuthMiddleware, validate_owner_auth_config
 ROOT = Path(__file__).parent
 
 
@@ -545,6 +545,8 @@ def download_job(job_id: str):
 app.mount("/vendor", StaticFiles(directory=ROOT / "web" / "vendor"), name="vendor")
 _auth_required = os.getenv("NED_REQUIRE_AUTH", "false").strip().lower() in {"1", "true", "yes"}
 _cors_origins = [origin.strip() for origin in os.getenv("CORS_ORIGINS", "").split(",") if origin.strip()]
+if _auth_required:
+    validate_owner_auth_config()
 if _auth_required and "*" in _cors_origins:
     raise RuntimeError("CORS_ORIGINS must list exact trusted origins when owner authentication is enabled.")
 if _cors_origins:
