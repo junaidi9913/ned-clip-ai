@@ -1,28 +1,39 @@
-# NED Clip AI — implementation notes
+# NED Clip AI — current implementation
 
-## Architecture
-- One frontend source: `web/index.html`.
+## Personal architecture
+- One mobile-first frontend: `web/index.html`.
+- One optional browser-local prototype: `web/local-editor.html`.
 - One FastAPI backend: `app.py`.
-- `youtube_utils.py` validates YouTube links and `clip_ai.py` ranks transcript windows.
-- FFmpeg renders the selected clip; faster-whisper transcribes the uploaded authorized file.
-- Cloudflare Pages may host only the static frontend. The FastAPI backend must run on a separate host that supports FFmpeg and long-running requests.
+- `youtube_utils.py` validates YouTube links and reads public oEmbed metadata only.
+- `clip_ai.py` ranks transcript windows using lightweight text heuristics.
+- faster-whisper transcribes an uploaded, authorized source file.
+- FFmpeg renders MP4 output.
+- `job_store.py` persists both analysis and render jobs in SQLite for one server and persistent local storage.
+- `docker-compose.yml` provides a local-only-by-default deployment with persistent job and model volumes.
 
-## Current flow
-1. User pastes a YouTube URL; the app reads public metadata via oEmbed only.
-2. User uploads the original video file that they own or are authorized to edit.
-3. The backend extracts audio and transcribes it with faster-whisper.
-4. Transcript heuristics suggest candidate time windows. The user selects one.
-5. FFmpeg renders a vertical MP4 and burns synchronized transcript subtitles.
-6. The browser exposes the MP4 for download.
+## Current workflows
+1. Paste a YouTube URL to inspect public metadata.
+2. Supply the actual source video file separately; the URL itself is not downloaded.
+3. Queue audio extraction and transcription.
+4. Review transcript-based candidate moments and select a time range.
+5. Queue vertical crop/encode with optional transcript subtitle burn-in.
+6. Monitor progress, cancel if needed, and download the MP4.
+7. Verify the downloaded MP4 on a physical Android phone.
 
-## Not implemented
-- Downloading video media from a YouTube URL.
-- Visual/multimodal scene understanding or guaranteed viral prediction.
-- Animated word-level subtitles, multi-clip batch export, background job queue, and persistent progress tracking.
-- Google Drive integration.
+## Known gaps
+- A render job can now reuse a completed analysis job's server-side source file. The backend validates the analysis job and source path, then copies the source into the render job directory so retention cleanup of the analysis job cannot break an active render.
+- Subtitle timing follows Whisper segment timestamps; word-level alignment and animated caption styling are not implemented.
+- The AI does not understand visual scenes, joke timing, story arcs, or guaranteed virality.
+- Automatic hook/title/description/thumbnail/hashtag generation is not a complete pipeline.
+- The worker processes one media job at a time. Physical process-kill recovery with a mounted persistent volume still needs deployment validation.
+- Whisper cancellation may be delayed until native inference returns.
+- The browser-local editor may exceed mobile memory limits.
+- Physical Android end-to-end validation and a real abrupt process-restart test on persistent storage remain outstanding.
 
-## Reliability and security
-- Never accept arbitrary user-supplied URLs for server-side fetching; the metadata endpoint constructs a fixed YouTube oEmbed URL after strict URL validation.
+## Private-use operating rules
+- Keep the server on localhost or a trusted private network/VPN.
+- Do not expose the API publicly until access protection is implemented.
+- Keep job and model data on persistent storage and back them up.
+- Do not add multi-user accounts, multi-host infrastructure, or public SaaS complexity unless the owner changes the product scope.
 - Keep secrets out of frontend code and Git.
-- Free hosts may sleep or enforce upload, memory, CPU, disk, and request-duration limits.
-- The app requires explicit user confirmation of editing rights before processing.
+- Only process video/audio the owner is authorized to edit.

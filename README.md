@@ -1,54 +1,55 @@
-# NED Clip AI
+# NED Clip AI — Personal Edition
 
-A mobile-first web app for finding candidate moments in an authorized video file, adding subtitles, and exporting a vertical MP4.
+NED Clip AI is a single-owner tool intended to be operated from an Android phone through a private web interface.
 
-## Current features
-- Inspect public YouTube metadata (title, channel, thumbnail) from a video link.
-- Upload an original video file supplied by its owner or otherwise authorized for editing.
-- Transcribe speech with faster-whisper.
-- Suggest timestamp windows using simple transcript heuristics.
-- Select a suggestion or enter timestamps manually.
-- Render a 9:16 MP4 with subtitles and download it to an Android device.
+## What works in the current foundation
+- Inspect public YouTube metadata (title, channel, thumbnail) from a link.
+- Upload a separate video file that you own or have permission to edit.
+- Transcribe speech with faster-whisper on the server.
+- Suggest candidate timestamps using transcript-based heuristics.
+- Queue audio extraction/transcription and vertical MP4 rendering in a persistent SQLite-backed worker queue.
+- Monitor progress, request cancellation, recover job state after page reload, and download completed MP4 files.
+- Burn timestamped Whisper transcript segments into the rendered MP4 when analysis is run first.
+- Experiment with a browser-only editor using Whisper/FFmpeg WebAssembly.
 
 ## Important limitations
-- A YouTube link is used for metadata inspection only. The app does not download video bytes from YouTube.
-- The original/authorized video file must be uploaded separately.
-- Moment suggestions are transcript heuristics. The app does not yet understand the visual scene, identify jokes from images, or predict virality.
-- Subtitle rendering is basic synchronized text, not animated word-by-word karaoke captions.
-- The user must select the suggested moment; fully automatic multi-clip batch export is not implemented.
+- A YouTube URL provides public metadata only. It does not provide the video file.
+- Analysis and rendering both use the persistent queue. Results and media remain available until retention cleanup. A completed analysis can be reused for rendering without uploading the source a second time.
+- Subtitle timing follows Whisper segment timestamps, not word-level alignment.
+- Moment suggestions are transcript heuristics. Visual scene understanding, reliable joke detection, and viral prediction are not implemented.
+- Automatic hook/title/description/thumbnail/hashtag generation is not yet a complete pipeline.
+- The browser-only editor is experimental and may exceed Android memory limits.
+- No physical Android end-to-end test or real abrupt-restart test on a mounted persistent volume has been completed.
+- CI passing does not mean the app is deployed or proven on a physical phone.
 
-## Run locally
-Requires Python 3.11 and FFmpeg.
+## Run with Docker Compose
+Requires Docker Engine and the Docker Compose plugin.
+
 ```bash
-pip install -r requirements.txt
-uvicorn app:app --host 0.0.0.0 --port 10000
+docker compose up -d --build
+docker compose ps
+docker compose logs -f ned-clip-ai
 ```
-Open `http://localhost:10000`. The first transcription may download the Whisper model, so it can take longer.
 
-## Docker deployment
-The Dockerfile installs FFmpeg and Python dependencies. Deploy the Docker service using `render.yaml` or another host that supports long-running Python processes, FFmpeg, file uploads, and sufficient memory/disk.
+The service binds to `127.0.0.1:10000` by default, so it is reachable only from the same host. This safe default does not automatically make the app accessible from a separate Android phone. For phone access, use a private VPN or a firewall-restricted private route; do not expose the API directly to the public internet without access protection.
 
-## Cloudflare Pages
-The single frontend source is `web/index.html`. It can be deployed as a static Cloudflare Pages site with:
-- Build command: leave empty
-- Build output directory: `web`
+See [Private deployment guide](docs/PRIVATE_DEPLOYMENT.md).
 
-Set the app's **Alamat API server** to the HTTPS URL of the deployed FastAPI backend. The static Pages site alone cannot transcribe or render videos.
+## Storage
+Docker Compose creates persistent named volumes:
+- `ned_data`: SQLite job database, uploads, analysis outputs, and rendered MP4 files.
+- `ned_models`: cached Hugging Face models.
 
-## Limits and rights
-- Maximum upload size: 500 MB (the selected hosting provider may impose a lower limit).
-- Maximum clip duration: 180 seconds.
-- Only process video you own or have permission to edit and reuse. Permission for the video does not automatically cover third-party music or footage inside it.
-- Free hosting may sleep, limit memory, or reject large uploads. No unlimited free compute is promised.
+Back up both volumes before upgrades or migration. Do not run `docker compose down -v` unless you intentionally want to erase these data and model volumes.
 
-### Automated rendering check
+For a non-Docker Python run, the default database and job files are under `data/`; keep that directory on persistent storage.
 
-The GitHub Actions validation workflow installs FFmpeg and creates a short synthetic video to verify vertical MP4 rendering with burned-in subtitles through the API.
+## Resource limits
+- Maximum source upload: 500 MB (the hosting/server ingress may impose a lower limit).
+- Maximum source duration: 10 minutes.
+- Maximum selected clip duration: 180 seconds.
+- Queue capacity defaults to 5 active/pending media jobs.
+- Free hosting does not guarantee always-on service or unlimited CPU, memory, or storage.
 
-## Local AI Auto Editor (beta)
-
-A no-backend browser prototype is available at [web/local-editor.html](web/local-editor.html). It uses FFmpeg.wasm for local media processing and Transformers.js with Whisper for local speech transcription, then automatically chooses one transcript-based segment, creates styled phrase subtitle overlays in the browser, and exports a vertical MP4. Open the static site over HTTPS in a modern Chromium browser on Android.
-
-The editor disposes the Whisper model after transcription to reduce memory pressure during rendering. Its service worker uses a versioned cache so a new deployment does not keep serving an older editor file.
-
-This is an early prototype, not the production-ready editor yet. Initial package/model downloads require internet; large models and video processing may exceed mobile memory. Moment selection is transcript-based (not visual understanding), and context-aware SFX/music, scene-driven zoom, silence removal, and multi-clip montage are not implemented. See [docs/LOCAL_AI_EDITOR.md](docs/LOCAL_AI_EDITOR.md).
+## Privacy and rights
+This is designed for one owner, not as a public multi-user service. The GitHub repository is currently **public**, so its source code is visible; change repository visibility in GitHub settings if private source code is required. Keep the running API on localhost or a trusted private network/VPN. Only process video and audio you own or are authorized to edit and reuse; permission for a video does not automatically cover third-party music or footage inside it.

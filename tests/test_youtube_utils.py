@@ -2,6 +2,7 @@ import json
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -11,6 +12,7 @@ from fastapi.testclient import TestClient
 import app as ned_app
 from clip_ai import rank_clip_candidates
 from youtube_utils import parse_youtube_url
+from job_store import JobStore
 
 
 class ParseYouTubeUrlTests(unittest.TestCase):
@@ -85,6 +87,7 @@ class ApiTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 400)
 
+
     @patch("app.urlopen", return_value=FakeYouTubeResponse())
     def test_inspect_returns_public_metadata(self, mocked_urlopen):
         response = self.client.post(
@@ -111,8 +114,44 @@ class ClipCandidateTests(unittest.TestCase):
         self.assertGreaterEqual(candidates[0]["score"], 0)
         self.assertLessEqual(candidates[0]["score"], 100)
 
+    def test_normalizes_whitespace_and_splits_words(self):
+        transcript = "Ternyata ini rahasia yang sangat mengejutkan dan lucu sekali " * 3
+        segments = [{"start": 0, "end": 20, "text": "  " + transcript + "  "}]
+        candidates = rank_clip_candidates(segments)
+        self.assertTrue(candidates)
+        self.assertNotIn("  ", candidates[0]["transcript"])
+
     def test_empty_transcript_has_no_candidates(self):
         self.assertEqual(rank_clip_candidates([]), [])
+
+    def test_malformed_segments_are_ignored(self):
+        segments = [
+            None,
+            {"start": "not-a-time", "end": 20, "text": "bad"},
+            {"start": float("nan"), "end": 20, "text": "bad"},
+            {"start": 5, "end": 4, "text": "reversed"},
+            {"start": 0, "end": 20, "text": "Ternyata ini rahasia yang sangat mengejutkan dan lucu sekali " * 2},
+        ]
+        candidates = rank_clip_candidates(segments)
+        self.assertTrue(candidates)
+        self.assertEqual(candidates[0]["score_type"], "transcript_heuristic")
+
+    def test_candidate_results_are_non_overlapping_and_bounded(self):
+        segments = [
+            {"start": index * 3, "end": index * 3 + 2.8,
+             "text": "Ternyata ini sangat lucu haha dan mengejutkan sekali " * 2}
+            for index in range(20)
+        ]
+        candidates = rank_clip_candidates(segments, target_seconds=30, max_candidates=3)
+        self.assertLessEqual(len(candidates), 3)
+        for left, right in zip(candidates, candidates[1:]):
+            self.assertTrue(left["end"] <= right["start"] or right["end"] <= left["start"])
+
+    def test_rejects_unsafe_candidate_limits(self):
+        with self.assertRaises(ValueError):
+            rank_clip_candidates([], target_seconds=1000)
+        with self.assertRaises(ValueError):
+            rank_clip_candidates([], max_candidates=100)
 
 
 class ClipValidationTests(unittest.TestCase):
@@ -183,6 +222,121 @@ class ClipValidationTests(unittest.TestCase):
             self.assertEqual(response.headers.get("content-type"), "video/mp4")
             self.assertGreater(len(response.content), 1000)
             self.assertIn(b"ftyp", response.content[:32])
+
+
+
+
+class RenderJobApiTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is not installed")
+    def test_persistent_job_api_produces_downloadable_mp4(self):
+        with tempfile.TemporaryDirectory(prefix="ned-render-job-test-") as directory:
+            root = Path(directory)
+            source = root / "source.mp4"
+            subprocess.run([
+                "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                "-f", "lavfi", "-i", "color=c=blue:s=320x240:r=24:d=3",
+                "-f", "lavfi", "-i", "sine=frequency=440:duration=3",
+                "-shortest", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                "-c:a", "aac", str(source),
+            ], check=True, capture_output=True, timeout=30)
+            store = JobStore(root / "jobs.sqlite3")
+            with patch.object(ned_app, "JOB_STORE", store), patch.object(ned_app, "JOB_ROOT", root / "queued"):
+                with TestClient(ned_app.app) as client:
+                    with source.open("rb") as media:
+                        response = client.post(
+                            "/api/jobs/render",
+                            files={"video": ("source.mp4", media, "video/mp4")},
+                            data={"start_seconds": "0", "end_seconds": "2.5", "rights_confirmed": "true"},
+                        )
+                    self.assertEqual(response.status_code, 200, response.text[:300])
+                    job_id = response.json()["job"]["id"]
+                    deadline = time.time() + 30
+                    state = None
+                    while time.time() < deadline:
+                        status = client.get(f"/api/jobs/{job_id}")
+                        self.assertEqual(status.status_code, 200)
+                        state = status.json()["job"]
+                        if state["state"] in {"succeeded", "failed", "cancelled"}:
+                            break
+                        time.sleep(0.15)
+                    self.assertEqual(state["state"], "succeeded", state)
+                    self.assertEqual(state["progress"], 100)
+                    downloaded = client.get(state["download_url"])
+                    self.assertEqual(downloaded.status_code, 200)
+                    self.assertEqual(downloaded.headers.get("content-type"), "video/mp4")
+                    self.assertIn(b"ftyp", downloaded.content[:32])
+                    self.assertGreater(len(downloaded.content), 1000)
+                    rendered = root / "downloaded.mp4"
+                    rendered.write_bytes(downloaded.content)
+                    probe = subprocess.run([
+                        "ffprobe", "-v", "error", "-select_streams", "v:0",
+                        "-show_entries", "stream=width,height", "-of", "csv=s=x:p=0",
+                        str(rendered),
+                    ], check=True, capture_output=True, text=True, timeout=15)
+                    self.assertEqual(probe.stdout.strip(), "720x1280")
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is not installed")
+    def test_worker_recovers_stale_job_during_server_startup(self):
+        with tempfile.TemporaryDirectory(prefix="ned-restart-job-test-") as directory:
+            root = Path(directory)
+            job_dir = root / "queued" / "recovered"
+            job_dir.mkdir(parents=True)
+            source = job_dir / "source.mp4"
+            subprocess.run([
+                "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                "-f", "lavfi", "-i", "color=c=green:s=320x240:r=24:d=3",
+                "-f", "lavfi", "-i", "sine=frequency=550:duration=3",
+                "-shortest", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                "-c:a", "aac", str(source),
+            ], check=True, capture_output=True, timeout=30)
+            output = job_dir / "recovered.mp4"
+            store = JobStore(root / "restart.sqlite3")
+            job = store.enqueue("render", source, output, {"start_seconds": 0, "end_seconds": 2.5})
+            store.claim_next()
+            with store._connect() as db:
+                db.execute("UPDATE jobs SET heartbeat_at=? WHERE id=?", (time.time() - 60, job["id"]))
+            with patch.object(ned_app, "JOB_STORE", store), patch.object(ned_app, "JOB_ROOT", root / "queued"):
+                with TestClient(ned_app.app) as client:
+                    deadline = time.time() + 30
+                    recovered = store.get(job["id"])
+                    while time.time() < deadline:
+                        recovered = store.get(job["id"])
+                        if recovered["state"] in {"succeeded", "failed", "cancelled"}:
+                            break
+                        time.sleep(0.15)
+                    self.assertEqual(recovered["state"], "succeeded", recovered)
+                    downloaded = client.get(f"/api/jobs/{job['id']}/download")
+                    self.assertEqual(downloaded.status_code, 200)
+                    self.assertIn(b"ftyp", downloaded.content[:32])
+
+class ResourceGuardTests(unittest.IsolatedAsyncioTestCase):
+    async def test_capacity_timeout_returns_retryable_503(self):
+        import asyncio
+        original_semaphore = ned_app._MEDIA_SEMAPHORE
+        original_timeout = ned_app.CAPACITY_WAIT_SECONDS
+        ned_app._MEDIA_SEMAPHORE = asyncio.Semaphore(0)
+        ned_app.CAPACITY_WAIT_SECONDS = 0.01
+        try:
+            with self.assertRaises(ned_app.HTTPException) as caught:
+                await ned_app._acquire_slot(ned_app._MEDIA_SEMAPHORE, "video")
+            self.assertEqual(caught.exception.status_code, 503)
+            self.assertEqual(caught.exception.headers["Retry-After"], "15")
+        finally:
+            ned_app._MEDIA_SEMAPHORE = original_semaphore
+            ned_app.CAPACITY_WAIT_SECONDS = original_timeout
+
+    def test_upload_chunk_rejects_size_over_limit(self):
+        import io
+        with self.assertRaises(ned_app.HTTPException) as caught:
+            ned_app._write_upload_chunk(io.BytesIO(), b"x", ned_app.MAX_UPLOAD_BYTES + 1)
+        self.assertEqual(caught.exception.status_code, 413)
+
+    @patch("app.shutil.disk_usage")
+    def test_disk_guard_rejects_low_free_space(self, mocked_usage):
+        mocked_usage.return_value = type("Usage", (), {"free": ned_app.MIN_FREE_DISK_BYTES})()
+        with self.assertRaises(ned_app.HTTPException) as caught:
+            ned_app._ensure_disk_space(1)
+        self.assertEqual(caught.exception.status_code, 507)
 
 
 if __name__ == "__main__":
