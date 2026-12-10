@@ -57,7 +57,8 @@ class PersistentAnalysisPipelineTests(unittest.TestCase):
         transcribe.assert_not_called()
 
     def test_render_reuses_completed_analysis_source_without_reupload(self):
-        analysis_source = self.root / "analysis-source.mp4"
+        analysis_source = self.root / "jobs" / "analysis-job" / "source.mp4"
+        analysis_source.parent.mkdir(parents=True)
         analysis_source.write_bytes(self.source.read_bytes())
         analysis_output = self.root / "analysis.json"
         analysis_job = self.store.enqueue(
