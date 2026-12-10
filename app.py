@@ -24,6 +24,7 @@ from youtube_utils import parse_youtube_url
 from clip_ai import rank_clip_candidates
 from job_store import JobStore, QueueFullError
 from job_maintenance import await_with_heartbeat, cleanup_orphan_workdirs
+from owner_auth import OwnerAuthMiddleware
 ROOT = Path(__file__).parent
 
 
@@ -542,9 +543,14 @@ def download_job(job_id: str):
         raise HTTPException(409, "Hasil video belum siap diunduh.")
     return FileResponse(job["output_path"], media_type="video/mp4", filename="NED-Clip-AI.mp4")
 app.mount("/vendor", StaticFiles(directory=ROOT / "web" / "vendor"), name="vendor")
-_cors_origins = [origin.strip() for origin in os.getenv("CORS_ORIGINS", "*").split(",") if origin.strip()]
-app.add_middleware(CORSMiddleware, allow_origins=_cors_origins, allow_credentials=False,
-                   allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
+_auth_required = os.getenv("NED_REQUIRE_AUTH", "false").strip().lower() in {"1", "true", "yes"}
+_cors_origins = [origin.strip() for origin in os.getenv("CORS_ORIGINS", "").split(",") if origin.strip()]
+if _auth_required and "*" in _cors_origins:
+    raise RuntimeError("CORS_ORIGINS must list exact trusted origins when owner authentication is enabled.")
+if _cors_origins:
+    app.add_middleware(CORSMiddleware, allow_origins=_cors_origins, allow_credentials=True,
+                       allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
+app.add_middleware(OwnerAuthMiddleware)
 
 
 @app.get("/local-editor.html")
