@@ -56,6 +56,57 @@ class PersistentAnalysisPipelineTests(unittest.TestCase):
         self.assertEqual(self.store.get(job["id"])["state"], "cancelled")
         transcribe.assert_not_called()
 
+    def test_render_reuses_completed_analysis_source_without_reupload(self):
+        analysis_source = self.root / "analysis-source.mp4"
+        analysis_source.write_bytes(self.source.read_bytes())
+        analysis_output = self.root / "analysis.json"
+        analysis_job = self.store.enqueue(
+            "analysis", analysis_source, analysis_output, {"model": "tiny"}
+        )
+        claimed = self.store.claim_next()
+        self.store.finish(claimed["id"], "succeeded")
+
+        with patch.object(ned_app, "JOB_STORE", self.store), \\
+             patch.object(ned_app, "JOB_ROOT", self.root / "jobs"), \\
+             patch.object(ned_app, "_probe_duration", return_value=3.0), \\
+             patch.object(ned_app, "_ensure_disk_space"), \\
+             patch.object(ned_app.shutil, "which", return_value="/usr/bin/ffmpeg"):
+            response = asyncio.run(ned_app.enqueue_render_job(
+                video=None,
+                start_seconds=0.5,
+                end_seconds=2.5,
+                rights_confirmed=True,
+                subtitles_json="[]",
+                analysis_job_id=analysis_job["id"],
+            ))
+
+        render_job = response["job"]
+        copied_source = Path(self.store.get(render_job["id"])["input_path"])
+        self.assertEqual(render_job["kind"], "render")
+        self.assertTrue(copied_source.is_file())
+        self.assertEqual(copied_source.read_bytes(), analysis_source.read_bytes())
+        self.assertNotEqual(copied_source, analysis_source)
+
+    def test_render_rejects_unfinished_analysis_job(self):
+        analysis_source = self.root / "unfinished-source.mp4"
+        analysis_source.write_bytes(self.source.read_bytes())
+        analysis_job = self.store.enqueue(
+            "analysis", analysis_source, self.root / "unfinished.json", {"model": "tiny"}
+        )
+        with patch.object(ned_app, "JOB_STORE", self.store), \\
+             patch.object(ned_app, "JOB_ROOT", self.root), \\
+             patch.object(ned_app.shutil, "which", return_value="/usr/bin/ffmpeg"):
+            with self.assertRaises(ned_app.HTTPException) as error:
+                asyncio.run(ned_app.enqueue_render_job(
+                    video=None,
+                    start_seconds=0.5,
+                    end_seconds=2.5,
+                    rights_confirmed=True,
+                    subtitles_json="[]",
+                    analysis_job_id=analysis_job["id"],
+                ))
+        self.assertEqual(error.exception.status_code, 404)
+
     def test_analysis_result_is_returned_by_job_status(self):
         job = self.store.enqueue("analysis", self.source, self.output, {"model": "tiny"})
         self.output.write_text(json.dumps({
