@@ -454,7 +454,7 @@ async def enqueue_render_job(
             analysis_source = Path(analysis_job["input_path"])
             source_size = analysis_source.stat().st_size
             _ensure_disk_space(source_size, JOB_ROOT)
-            shutil.copy2(analysis_source, source_path)
+            await run_in_threadpool(shutil.copy2, analysis_source, source_path)
             total = source_size
         else:
             _ensure_disk_space(MAX_UPLOAD_BYTES, JOB_ROOT)
