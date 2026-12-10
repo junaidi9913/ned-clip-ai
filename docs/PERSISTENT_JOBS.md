@@ -1,9 +1,9 @@
-# Persistent render queue — personal edition
+# Persistent media job queue — personal edition
 
 The render queue is intended for one owner on one server.
 
 ## API
-- `POST /api/jobs/render`: upload an authorized source file and queue a vertical MP4 render.
+- `POST /api/jobs/analyze`: upload an authorized source file and queue audio extraction plus Whisper transcription.\n- `POST /api/jobs/render`: upload an authorized source file and queue a vertical MP4 render.
 - `GET /api/jobs/{id}`: read state and FFmpeg progress.
 - `POST /api/jobs/{id}/cancel`: request cancellation.
 - `GET /api/jobs/{id}/download`: download a completed MP4.
@@ -23,7 +23,7 @@ The render queue is intended for one owner on one server.
 - Abrupt termination with a real mounted volume still needs a manual deployment-level test.
 
 ## Current limitations
-- The queue currently encodes a vertical crop; subtitle burn-in is not yet integrated into this queue path.
+- Analysis jobs store transcript segments and candidate timestamps in `analysis.json`; successful job status responses include that result.\n- Render jobs can burn transcript segment subtitles into the selected vertical MP4.
 - Progress is based on FFmpeg output time, not detailed workflow stages.
 - Job IDs are private capability tokens. Do not share them or expose the API on a public network.
 - Queue capacity is bounded, but concurrent upload buffering still depends on the server/proxy ingress limits and available disk space.
