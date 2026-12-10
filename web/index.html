@@ -24,6 +24,7 @@
 <script>
 const $=id=>document.getElementById(id);
 let analyzedSegments=[];
+let completedAnalysisJobId=localStorage.getItem('nedClipLastAnalysisJob')||null;
 const fileSignature=file=>[file.name,file.size,file.lastModified].join(':');
 $('videoFile').addEventListener('change',async()=>{
  const file=$('videoFile').files[0];$('candidates').replaceChildren();
@@ -34,6 +35,7 @@ $('videoFile').addEventListener('change',async()=>{
    const payload=await response.json();
    if(response.ok&&payload.job?.state==='succeeded'&&payload.result){
     analyzedSegments=payload.result.segments||[];
+    completedAnalysisJobId=localStorage.getItem('nedClipLastAnalysisJob');
     (payload.result.candidates||[]).forEach((candidate,index)=>{
      const button=document.createElement('button');button.type='button';button.className='btn';button.style.textAlign='left';
      const title=document.createElement('b');title.textContent='Kandidat '+(index+1)+' · skor heuristik '+candidate.score+'/100';
@@ -46,7 +48,7 @@ $('videoFile').addEventListener('change',async()=>{
    }
   }catch(error){$('analysisStatus').textContent='Tidak dapat memulihkan transkrip: '+error.message;return;}
  }
- analyzedSegments=[];
+ analyzedSegments=[];completedAnalysisJobId=null;
  if(file){localStorage.removeItem('nedClipAnalysisSignature');localStorage.removeItem('nedClipLastAnalysisJob');$('analysisStatus').textContent='File video berubah. Jalankan analisis lagi agar subtitle sesuai dengan video baru.';}
 });
 const normalizeApiBase=()=>String(localStorage.getItem('nedClipApiBase')||'').replace(/\/+$/,'');
@@ -63,7 +65,7 @@ $('analyze').addEventListener('click',async()=>{
  $('analysisStatus').textContent='Mengunggah video ke antrean analisis. Kamu dapat meninggalkan halaman dan memeriksa kembali progresnya...';
  try{
   const body=new FormData();body.append('video',file);body.append('rights_confirmed','true');
-  localStorage.setItem('nedClipAnalysisSignature',fileSignature(file));localStorage.removeItem('nedClipLastAnalysisJob');
+  localStorage.setItem('nedClipAnalysisSignature',fileSignature(file));localStorage.removeItem('nedClipLastAnalysisJob');completedAnalysisJobId=null;
   const response=await fetch(normalizeApiBase()+'/api/jobs/analyze',{method:'POST',body});
   const data=await response.json();if(!response.ok)throw new Error(data.detail||'Tidak dapat membuat pekerjaan analisis.');
   activeJobId=data.job.id;activeJobKind='analysis';localStorage.setItem('nedClipActiveJob',activeJobId);localStorage.setItem('nedClipActiveKind','analysis');
@@ -84,7 +86,7 @@ async function monitorAnalysisJob(jobId){
   if(job.state==='queued')$('analysisStatus').textContent='Analisis menunggu giliran di antrean server...';
   else if(job.state==='running')$('analysisStatus').textContent='Mengekstrak audio dan menjalankan Whisper: '+job.progress+'%. Proses tetap berjalan di server.';
   else if(job.state==='succeeded'){
-   const data=payload.result||{};analyzedSegments=data.segments||[];localStorage.setItem('nedClipLastAnalysisJob',jobId);
+   const data=payload.result||{};analyzedSegments=data.segments||[];localStorage.setItem('nedClipLastAnalysisJob',jobId);completedAnalysisJobId=jobId;
    $('analysisStatus').textContent=(data.message||'Analisis selesai.')+' Bahasa terdeteksi: '+(data.language||'unknown')+'. Subtitle dari transkrip ini akan disertakan saat render.';
    (data.candidates||[]).forEach((candidate,index)=>{
     const button=document.createElement('button');button.type='button';button.className='btn';button.style.textAlign='left';
@@ -134,13 +136,17 @@ $('cancelRender').addEventListener('click',async()=>{
 });
 $('render').addEventListener('click',async()=>{
  const file=$('videoFile').files[0],start=Number($('clipStart').value),end=Number($('clipEnd').value);
- if(!file){$('renderStatus').textContent='Pilih file video terlebih dahulu.';return}
+ const reuseAnalysis=Boolean(completedAnalysisJobId);
+ if(!file&&!reuseAnalysis){$('renderStatus').textContent='Pilih file video lalu jalankan analisis, atau pulihkan hasil analisis sebelumnya.';return}
  if(!$('rights').checked){$('renderStatus').textContent='Konfirmasikan izin pemrosesan video terlebih dahulu.';return}
  if(!Number.isFinite(start)||!Number.isFinite(end)||start<0||end<=start||end-start>180){$('renderStatus').textContent='Rentang waktu tidak valid. Durasi maksimal 180 detik.';return}
- if(file.size>500*1024*1024){$('renderStatus').textContent='Ukuran file maksimal 500 MB.';return}
+ if(file&&file.size>500*1024*1024){$('renderStatus').textContent='Ukuran file maksimal 500 MB.';return}
  $('render').disabled=true;$('download').hidden=true;$('jobProgress').style.width='0%';$('renderStatus').textContent='Mengunggah video dan memasukkannya ke antrean server...';
  try{
-  const body=new FormData();body.append('video',file);body.append('start_seconds',String(start));body.append('end_seconds',String(end));body.append('rights_confirmed','true');body.append('subtitles_json',JSON.stringify(analyzedSegments));
+  const body=new FormData();
+  if(reuseAnalysis){body.append('analysis_job_id',completedAnalysisJobId);}
+  else{body.append('video',file);}
+  body.append('start_seconds',String(start));body.append('end_seconds',String(end));body.append('rights_confirmed','true');body.append('subtitles_json',JSON.stringify(analyzedSegments));
   const response=await fetch(normalizeApiBase()+'/api/jobs/render',{method:'POST',body});const data=await response.json();
   if(!response.ok)throw new Error(data.detail||'Tidak dapat membuat pekerjaan.');
   activeJobId=data.job.id;activeJobKind='render';localStorage.setItem('nedClipActiveJob',activeJobId);localStorage.setItem('nedClipActiveKind','render');
