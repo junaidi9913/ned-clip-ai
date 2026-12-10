@@ -41,7 +41,8 @@ This project is for one private owner using an Android phone. It is not a public
 ## Release checklist
 - [ ] Automated CI passes on the exact branch head.
 - [ ] Worker crash/restart and cancellation tests pass.
-- [x] Queued render includes subtitles and produces a valid MP4.\n- [x] Transcription runs in the persistent analysis queue with stored results and cancellation.
+- [x] Queued render includes subtitles and produces a valid MP4.
+- [x] Transcription runs in the persistent analysis queue with stored results and cancellation.
 - [ ] Real authorized video completes end-to-end.
 - [ ] Output plays and downloads on physical Android.
 - [ ] Persistent storage survives a server restart.
