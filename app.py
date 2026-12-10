@@ -142,8 +142,8 @@ async def require_single_owner(request, call_next):
         supplied_user, colon, supplied_password = "", "", ""
     valid = (
         bool(colon)
-        and secrets.compare_digest(supplied_user, expected_user)
-        and secrets.compare_digest(supplied_password, expected_password)
+        and secrets.compare_digest(supplied_user.encode("utf-8"), expected_user.encode("utf-8"))
+        and secrets.compare_digest(supplied_password.encode("utf-8"), expected_password.encode("utf-8"))
     )
     if not valid:
         return JSONResponse(status_code=401, content={"detail": "Invalid owner credentials."}, headers=challenge)
