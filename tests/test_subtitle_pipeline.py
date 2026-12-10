@@ -30,7 +30,7 @@ class QueuedSubtitleRenderTests(unittest.TestCase):
     def test_srt_is_clipped_and_rebased_to_output_time(self):
         srt = ned_app._subtitle_srt_content([
             {"start": 1.0, "end": 2.2, "text": "Kalimat pertama"},
-            {"start": 2.5, "end": 4.0, "text": "Di luar klip"},
+            {"start": 3.5, "end": 4.0, "text": "Di luar klip"},
             {"start": 0.0, "end": 1.5, "text": "Kalimat awal"},
         ], 1.5, 3.0)
         self.assertIn("00:00:00,000 --> 00:00:00,700", srt)
