@@ -10,7 +10,7 @@
 <header class="hero"><div class="logo">⚡</div><h1>NED CLIP AI</h1><div class="sub">LOCAL AI AUTO EDITOR</div><span class="tag">BETA · TANPA BACKEND SERVER</span></header>
 <section class="card">
 <div class="notice"><b>Privasi lokal:</b> file video diproses di browser pada perangkat ini dan tidak dikirim ke backend NED. Koneksi internet tetap diperlukan untuk unduhan library/model pertama kali. Model AI dan FFmpeg berasal dari penyedia pihak ketiga. Gunakan video yang kamu miliki atau diizinkan pemiliknya.</div>
-<label for="video">Pilih video dari HP</label><input class="field" id="video" type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v">
+<label for="youtubeUrl">1. Masukkan tautan YouTube</label><input class="field" id="youtubeUrl" type="url" inputmode="url" placeholder="https://www.youtube.com/watch?v=..." autocomplete="url"><div id="youtubeInfo" class="mini hidden" aria-live="polite"></div><label for="video">2. Pilih file video sumber dari HP</label><input class="field" id="video" type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v">
 <video id="sourcePreview" class="preview hidden" controls playsinline></video>
 <label for="style">Gaya editing otomatis</label><select class="field" id="style"><option value="viral">Viral Fast Cut — subtitle tebal dan cepat</option><option value="cinematic">Cinematic — subtitle elegan</option><option value="funny">Funny Meme — subtitle ekspresif</option><option value="knowledge">Knowledge — highlight informatif</option></select>
 <label class="row" style="justify-content:flex-start;font-weight:500"><input type="checkbox" id="rights"> Saya memiliki hak atau izin untuk mengedit dan menggunakan video ini.</label>
@@ -22,7 +22,30 @@
 <footer class="muted" style="text-align:center">NED Clip AI · Local processing prototype</footer></main>
 <script type="module">
 const $=id=>document.getElementById(id);
-let videoFile=null,videoUrl=null,resultUrl=null;
+let videoFile=null,videoUrl=null,resultUrl=null,youtubeId=null;
+function getYouTubeId(value){
+ try{
+  const u=new URL(value.trim());let id='';
+  if(u.hostname==='youtu.be')id=u.pathname.split('/').filter(Boolean)[0]||'';
+  else if(['youtube.com','www.youtube.com','m.youtube.com','music.youtube.com'].includes(u.hostname)){
+   id=u.searchParams.get('v')||'';
+   if(!id){const m=u.pathname.match(/^\/(?:shorts|embed|live)\/([\w-]{11})/);if(m)id=m[1]}
+  }
+  return /^[\w-]{11}$/.test(id)?id:null;
+ }catch{return null}
+}
+async function showYouTubeInfo(){
+ const input=$('youtubeUrl').value.trim(),panel=$('youtubeInfo');youtubeId=getYouTubeId(input);
+ panel.classList.remove('hidden');
+ if(!youtubeId){panel.textContent='Tautan YouTube belum valid. Tempel tautan video, Shorts, atau youtu.be.';return}
+ panel.innerHTML='<b>Video YouTube dikenali</b><br>ID: '+youtubeId+'<br><img alt="Thumbnail YouTube" style="width:100%;max-width:260px;border-radius:9px;margin-top:8px" src="https://img.youtube.com/vi/'+youtubeId+'/hqdefault.jpg">';
+ try{
+  const response=await fetch('https://www.youtube.com/oembed?url='+encodeURIComponent('https://www.youtube.com/watch?v='+youtubeId)+'&format=json');
+  if(response.ok){const data=await response.json();const title=document.createElement('div');title.style.marginTop='8px';title.textContent='Judul: '+(data.title||'Tidak tersedia');panel.appendChild(title)}
+ }catch{const note=document.createElement('div');note.className='muted';note.textContent='Judul tidak dapat dimuat saat ini; tautan dan ID video tetap dikenali.';panel.appendChild(note)}
+}
+$('youtubeUrl').addEventListener('change',showYouTubeInfo);
+$('youtubeUrl').addEventListener('paste',()=>setTimeout(showYouTubeInfo,0));
 const say=(s,p)=>{$('status').textContent=s;if(p!==undefined)$('bar').style.width=Math.max(0,Math.min(100,p))+'%'};
 $('video').addEventListener('change',()=>{videoFile=$('video').files[0]||null;if(videoUrl)URL.revokeObjectURL(videoUrl);if(videoFile){videoUrl=URL.createObjectURL(videoFile);$('sourcePreview').src=videoUrl;$('sourcePreview').classList.remove('hidden');say('Video siap: '+videoFile.name+' ('+(videoFile.size/1048576).toFixed(1)+' MB).',0)}});
 function rankSegments(words,duration){
@@ -98,7 +121,7 @@ async function transcribeWav(ff){
 }
 async function loadEngine(){say('Memuat mesin editing lokal FFmpeg...',4);const {FFmpeg}=await import('https://esm.sh/@ffmpeg/ffmpeg@0.12.10');const {toBlobURL}=await import('https://esm.sh/@ffmpeg/util@0.12.2');const ff=new FFmpeg();ff.on('log',({message})=>{if(message.includes('frame='))say('Sedang merender video di perangkat...',78)});await ff.load({classWorkerURL:new URL('./vendor/ffmpeg-worker.js',import.meta.url).href,coreURL:'https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm/ffmpeg-core.js',wasmURL:await toBlobURL('https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd/ffmpeg-core.wasm','application/wasm')});return ff}
 $('run').addEventListener('click',async()=>{
- if(!videoFile)return say('Pilih file video terlebih dahulu.');
+ if(!getYouTubeId($('youtubeUrl').value))return say('Masukkan tautan YouTube yang valid terlebih dahulu.');\n if(!videoFile)return say('Pilih file video sumber dari HP terlebih dahulu.');
  if(!$('rights').checked)return say('Centang konfirmasi hak/izin pemrosesan video.');
  if(videoFile.size>100*1024*1024)return say('Untuk menjaga memori HP, beta dibatasi 100 MB. Pilih video yang lebih kecil.');
  $('run').disabled=true;$('resultCard').classList.add('hidden');if(resultUrl)URL.revokeObjectURL(resultUrl);
