@@ -118,6 +118,14 @@ class PersistentJobStoreTests(unittest.TestCase):
         self.assertEqual(expired[0]["id"], job["id"])
         self.assertIsNone(self.store.get(job["id"]))
 
+    def test_all_media_paths_includes_every_retained_job(self):
+        job = self.store.enqueue("render", self.source, self.output, {})
+        paths = self.store.all_media_paths()
+        self.assertIn(str(self.source), paths)
+        self.assertIn(str(self.output), paths)
+        self.assertEqual(len(paths), 2)
+        self.assertIsNotNone(self.store.get(job["id"]))
+
     def test_terminal_state_validation(self):
         job = self.store.enqueue("render", self.source, self.output, {})
         self.store.claim_next()
