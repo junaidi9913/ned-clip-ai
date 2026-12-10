@@ -26,7 +26,9 @@ const { chromium } = require('playwright');
       throw new Error('Render control is too narrow for a mobile screen: ' + JSON.stringify(layout));
     }
     await page.goto('http://127.0.0.1:8765/web/local-editor.html', { waitUntil: 'domcontentloaded' });
-    await page.locator('#video').waitFor({ state: 'visible' });
+    await page.locator('#youtubeUrl').waitFor({ state: 'visible' });
+    if (await page.locator('#video').count() !== 0) throw new Error('Phone video picker must not be present.');
+    if (!(await page.locator('#run').isDisabled())) throw new Error('Processing must stay disabled until direct YouTube source processing exists.');
     process.stdout.write('Mobile viewport UI smoke test passed at 390x844 CSS pixels. This is browser emulation, not a physical Android test.\n');
   } finally {
     await browser.close();

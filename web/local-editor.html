@@ -9,13 +9,12 @@
 </style></head><body><main>
 <header class="hero"><div class="logo">⚡</div><h1>NED CLIP AI</h1><div class="sub">LOCAL AI AUTO EDITOR</div><span class="tag">BETA · TANPA BACKEND SERVER</span></header>
 <section class="card">
-<div class="notice"><b>Privasi lokal:</b> file video diproses di browser pada perangkat ini dan tidak dikirim ke backend NED. Koneksi internet tetap diperlukan untuk unduhan library/model pertama kali. Model AI dan FFmpeg berasal dari penyedia pihak ketiga. Gunakan video yang kamu miliki atau diizinkan pemiliknya.</div>
-<label for="youtubeUrl">1. Masukkan tautan YouTube</label><input class="field" id="youtubeUrl" type="url" inputmode="url" placeholder="https://www.youtube.com/watch?v=..." autocomplete="url"><div id="youtubeInfo" class="mini hidden" aria-live="polite"></div><label for="video">2. Pilih file video sumber dari HP</label><input class="field" id="video" type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v">
-<video id="sourcePreview" class="preview hidden" controls playsinline></video>
+<div class="notice"><b>Privasi lokal:</b> video hanya dapat diproses di browser jika sumber videonya tersedia di perangkat. Mode tanpa unggah file belum dapat memproses tautan YouTube. Koneksi internet tetap diperlukan untuk unduhan library/model pertama kali. Model AI dan FFmpeg berasal dari penyedia pihak ketiga. Gunakan video yang kamu miliki atau diizinkan pemiliknya.</div>
+<label for="youtubeUrl">Masukkan tautan YouTube</label><input class="field" id="youtubeUrl" type="url" inputmode="url" placeholder="https://www.youtube.com/watch?v=..." autocomplete="url"><div id="youtubeInfo" class="mini hidden" aria-live="polite"></div><div class="mini" style="margin-top:12px">Saat ini tautan hanya dapat dikenali dan ditampilkan thumbnail-nya. YouTube tidak memberikan file video untuk diproses langsung oleh editor lokal. Karena kamu memilih tanpa unggah file dan tanpa server, proses AI serta ekspor MP4 dari tautan belum tersedia.</div>
 <label for="style">Gaya editing otomatis</label><select class="field" id="style"><option value="viral">Viral Fast Cut — subtitle tebal dan cepat</option><option value="cinematic">Cinematic — subtitle elegan</option><option value="funny">Funny Meme — subtitle ekspresif</option><option value="knowledge">Knowledge — highlight informatif</option></select>
 <label class="row" style="justify-content:flex-start;font-weight:500"><input type="checkbox" id="rights"> Saya memiliki hak atau izin untuk mengedit dan menggunakan video ini.</label>
-<button class="btn" id="run">AI EDIT OTOMATIS & EKSPOR MP4</button>
-<div class="progress"><div class="bar" id="bar"></div></div><div class="status" id="status" role="status" aria-live="polite">Pilih video untuk memulai. AI akan mentranskripsi audio, memilih satu momen, membuat subtitle animasi statis per frasa, lalu merender MP4 vertikal.</div>
+<button class="btn" id="run" disabled title="Pemrosesan langsung dari tautan YouTube belum tersedia">PEMROSESAN VIDEO BELUM TERSEDIA</button>
+<div class="progress"><div class="bar" id="bar"></div></div><div class="status" id="status" role="status" aria-live="polite">Tempel tautan YouTube untuk mengenali video. Pemrosesan AI langsung dari tautan belum tersedia pada mode gratis tanpa server dan tanpa memilih file sumber.</div>
 </section>
 <section class="card hidden" id="resultCard"><div class="row"><b>Hasil AI Editor</b><span class="tag" id="styleTag"></span></div><video id="resultPreview" class="preview" controls playsinline></video><div class="status" id="decision"></div><a id="download" class="download" download="NED-Clip-AI.mp4">UNDUH MP4 KE HP</a></section>
 <section class="card"><b>Yang dikerjakan AI secara otomatis</b><div class="grid" style="margin-top:12px"><div class="mini"><b>01 · Transkripsi</b>Whisper multilingual di perangkat.</div><div class="mini"><b>02 · Pemilihan momen</b>Menilai kata kunci dan kepadatan ucapan.</div><div class="mini"><b>03 · Subtitle gaya modern</b>Kartu subtitle bergaya dengan kata sorotan.</div><div class="mini"><b>04 · Editing & ekspor</b>Potong otomatis, crop 9:16, MP4.</div></div><p class="muted">Batas beta: AI menganalisis audio/transkrip, belum memahami adegan visual atau ekspresi wajah. Zoom berdasarkan adegan, efek suara kontekstual, musik otomatis, dan montage multi-klip belum aktif. Hasil perlu ditinjau sebelum dipublikasikan.</p></section>
@@ -47,7 +46,6 @@ async function showYouTubeInfo(){
 $('youtubeUrl').addEventListener('change',showYouTubeInfo);
 $('youtubeUrl').addEventListener('paste',()=>setTimeout(showYouTubeInfo,0));
 const say=(s,p)=>{$('status').textContent=s;if(p!==undefined)$('bar').style.width=Math.max(0,Math.min(100,p))+'%'};
-$('video').addEventListener('change',()=>{videoFile=$('video').files[0]||null;if(videoUrl)URL.revokeObjectURL(videoUrl);if(videoFile){videoUrl=URL.createObjectURL(videoFile);$('sourcePreview').src=videoUrl;$('sourcePreview').classList.remove('hidden');say('Video siap: '+videoFile.name+' ('+(videoFile.size/1048576).toFixed(1)+' MB).',0)}});
 function rankSegments(words,duration){
  const candidates=[];
  for(let start=0;start<duration;start+=10){
@@ -120,48 +118,5 @@ async function transcribeWav(ff){
  finally{URL.revokeObjectURL(audioUrl);if(model&&typeof model.dispose==='function'){try{await model.dispose()}catch{}}}
 }
 async function loadEngine(){say('Memuat mesin editing lokal FFmpeg...',4);const {FFmpeg}=await import('https://esm.sh/@ffmpeg/ffmpeg@0.12.10');const {toBlobURL}=await import('https://esm.sh/@ffmpeg/util@0.12.2');const ff=new FFmpeg();ff.on('log',({message})=>{if(message.includes('frame='))say('Sedang merender video di perangkat...',78)});await ff.load({classWorkerURL:new URL('./vendor/ffmpeg-worker.js',import.meta.url).href,coreURL:'https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm/ffmpeg-core.js',wasmURL:await toBlobURL('https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd/ffmpeg-core.wasm','application/wasm')});return ff}
-$('run').addEventListener('click',async()=>{
- if(!getYouTubeId($('youtubeUrl').value))return say('Masukkan tautan YouTube yang valid terlebih dahulu.');
- if(!videoFile)return say('Pilih file video sumber dari HP terlebih dahulu.');
- if(!$('rights').checked)return say('Centang konfirmasi hak/izin pemrosesan video.');
- if(videoFile.size>100*1024*1024)return say('Untuk menjaga memori HP, beta dibatasi 100 MB. Pilih video yang lebih kecil.');
- $('run').disabled=true;$('resultCard').classList.add('hidden');if(resultUrl)URL.revokeObjectURL(resultUrl);
- let ff=null,captionNames=[],inputName='input.mp4';
- try{
-  say('Membaca durasi video...',2);const meta=document.createElement('video');meta.preload='metadata';meta.src=videoUrl;await new Promise((resolve,reject)=>{meta.onloadedmetadata=resolve;meta.onerror=()=>reject(Error('Format video tidak dapat dibaca browser.'))});
-  const duration=meta.duration;if(!Number.isFinite(duration)||duration<4)throw Error('Durasi video tidak valid atau terlalu pendek.');if(duration>600)throw Error('Untuk beta Android, durasi sumber maksimal 10 menit.');
-  say('Menyiapkan mesin editing lokal. Unduhan pertama dapat memerlukan waktu...',6);
-  ff=await loadEngine();say('Memeriksa dukungan overlay pada mesin FFmpeg perangkat...',18);await smokeTestOverlay(ff);const ext=(videoFile.name.split('.').pop()||'mp4').toLowerCase().replace(/[^a-z0-9]/g,'');inputName='input.'+ext;
-  say('Membaca file dan mengekstrak audio...',22);await ff.writeFile(inputName,new Uint8Array(await videoFile.arrayBuffer()));
-  await ff.exec(['-i',inputName,'-vn','-ac','1','-ar','16000','-f','wav','voice.wav']);
-  say('AI sedang mentranskripsi ucapan dan mencari momen terbaik...',40);
-  say('AI Whisper sedang membaca ucapan. Model akan dilepas dari memori setelah transkripsi...',40);
-  const transcript=await transcribeWav(ff);try{await ff.deleteFile('voice.wav')}catch{}
-  const raw=transcript.chunks||[];const words=raw.map(c=>({timestamp:Array.isArray(c.timestamp)?Number(c.timestamp[0]||0):Number(c.timestamp||0),end:Array.isArray(c.timestamp)?Number(c.timestamp[1]||c.timestamp[0]||0):Number(c.timestamp||0)+.35,text:String(c.text||'').trim()})).filter(w=>w.text&&Number.isFinite(w.timestamp));
-  const pick=rankSegments(words,duration),start=Math.max(0,pick.start),end=Math.min(duration,pick.end),clipDuration=end-start;
-  const captions=groupWords(words,start,end).slice(0,35);
-  if(!captions.length)throw Error('Whisper tidak menghasilkan timestamp ucapan. Pastikan video memiliki suara percakapan yang jelas.');
-  say('AI memilih momen '+start.toFixed(1)+'–'+end.toFixed(1)+' detik dan menyiapkan '+captions.length+' kartu subtitle...',58);
-  const style=$('style').value,filterParts=['[0:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280[base]'];let previous='base';
-  for(let i=0;i<captions.length;i++){
-   const name='caption'+i+'.png';captionNames.push(name);const blob=await canvasBlob(drawCaption(captions[i].text,style));await ff.writeFile(name,new Uint8Array(await blob.arrayBuffer()));
-  }
-  const args=['-ss',String(start),'-i',inputName,'-t',String(clipDuration)];
-  captions.forEach((_,i)=>args.push('-i',captionNames[i]));
-  for(let i=0;i<captions.length;i++){
-   const inputIndex=i+1,out='v'+i,from=i===0?'base':'v'+(i-1),a=Math.max(0,captions[i].start-start),b=Math.min(clipDuration,captions[i].end-start);
-   filterParts.push('['+(inputIndex)+':v]format=rgba[cap'+i+']');
-   filterParts.push('['+from+'][cap'+i+']overlay=0:930:eof_action=repeat:enable=\'between(t,'+a.toFixed(3)+','+b.toFixed(3)+')\'['+out+']');previous=out;
-  }
-  args.push('-filter_complex',filterParts.join(';'),'-map','['+previous+']','-map','0:a?','-t',String(clipDuration),'-c:v','libx264','-preset','ultrafast','-crf','25','-c:a','aac','-b:a','96k','-pix_fmt','yuv420p','-movflags','+faststart','output.mp4');
-  say('Merender MP4 9:16 dengan subtitle bergaya langsung di video...',72);await ff.exec(args);
-  const data=await ff.readFile('output.mp4');if(!data||data.length<1000)throw Error('File hasil tidak valid.');
-  resultUrl=URL.createObjectURL(new Blob([data.buffer],{type:'video/mp4'}));$('resultPreview').src=resultUrl;$('download').href=resultUrl;$('resultCard').classList.remove('hidden');
-  $('styleTag').textContent=$('style').selectedOptions[0].textContent;
-  $('decision').textContent='AI memilih '+start.toFixed(1)+'s–'+end.toFixed(1)+'s (skor heuristik '+Math.round(pick.score)+'). '+captions.length+' kartu subtitle dibuat. Momen dipilih dari transkrip, bukan pemahaman visual.';
-  say('Selesai! MP4 dibuat di perangkat. Tekan UNDUH MP4 KE HP.',100);
- }catch(e){console.error(e);say('Proses belum berhasil: '+(e.message||String(e))+'\nGunakan Chrome terbaru, video MP4 pendek, dan koneksi internet saat unduhan model/library.');}
- finally{if(ff){try{await ff.terminate()}catch{}}$('run').disabled=false}
-});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
 </script></body></html>
