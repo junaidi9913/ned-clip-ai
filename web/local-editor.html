@@ -73,7 +73,7 @@ function groupWords(chunks,start,end){
   .filter(c=>c.text&&c.end>c.start);
 }
 function drawCaption(text,style){
- const canvas=document.createElement('canvas');canvas.width=720;canvas.height=280;const ctx=canvas.getContext('2d');
+ const canvas=document.createElement('canvas');canvas.width=720;canvas.height=360;const ctx=canvas.getContext('2d');
  const baseSize={viral:43,cinematic:36,funny:48,knowledge:40}[style]||40;
  const max=630,words=String(text).trim().split(/\s+/).filter(Boolean),padX=26,padY=18;
  let size=baseSize,lines=[];
@@ -82,8 +82,8 @@ function drawCaption(text,style){
   if(line)lines.push(line);
  };
  wrap();
- while(lines.length>4&&size>27){size-=2;wrap()}
- const lineH=size*1.15,boxH=Math.min(244,lines.length*lineH+padY*2),boxY=(280-boxH)/2;
+ while(lines.length>8&&size>18){size-=2;wrap()}
+ const lineH=size*1.12,boxH=Math.min(336,lines.length*lineH+padY*2),boxY=(canvas.height-boxH)/2;
  const shown=lines.slice(0,Math.max(1,Math.floor((boxH-padY*2)/lineH)));
  const widths=shown.map(t=>ctx.measureText(t).width),boxW=Math.min(680,Math.max(...widths)+padX*2),boxX=(720-boxW)/2;
  ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillStyle='rgba(5,4,12,.86)';ctx.beginPath();ctx.roundRect(boxX,boxY,boxW,boxH,18);ctx.fill();
