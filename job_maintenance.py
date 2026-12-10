@@ -18,7 +18,7 @@ async def await_with_heartbeat(awaitable, touch, interval_seconds=5):
     task = asyncio.ensure_future(awaitable)
     try:
         while True:
-            done, _ = await asyncio.wait({task}, timeout=max(0.1, interval_seconds))
+            done, _ = await asyncio.wait({task}, timeout=max(0.01, interval_seconds))
             if done:
                 return task.result()
             touch()
