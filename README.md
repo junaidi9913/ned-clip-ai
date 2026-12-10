@@ -1,54 +1,43 @@
-# NED Clip AI
+# NED Clip AI — Personal Edition
 
-A mobile-first web app for finding candidate moments in an authorized video file, adding subtitles, and exporting a vertical MP4.
+NED Clip AI is a private, single-owner tool intended for use by its owner from an Android phone.
 
-## Current features
-- Inspect public YouTube metadata (title, channel, thumbnail) from a video link.
-- Upload an original video file supplied by its owner or otherwise authorized for editing.
-- Transcribe speech with faster-whisper.
-- Suggest timestamp windows using simple transcript heuristics.
-- Select a suggestion or enter timestamps manually.
-- Render a 9:16 MP4 with subtitles and download it to an Android device.
+## What works in the current foundation
+- Inspect public YouTube metadata (title, channel, thumbnail) from a link.
+- Upload a separate video file that you own or have permission to edit.
+- Transcribe speech with faster-whisper on the server.
+- Suggest candidate timestamps using transcript-based heuristics.
+- Render a selected segment as a vertical MP4 with basic subtitles through the synchronous editor.
+- Queue a vertical MP4 render, monitor progress, cancel it, and download the result.
+- Experiment with a browser-only editor using Whisper/FFmpeg WebAssembly.
 
 ## Important limitations
-- A YouTube link is used for metadata inspection only. The app does not download video bytes from YouTube.
-- The original/authorized video file must be uploaded separately.
-- Moment suggestions are transcript heuristics. The app does not yet understand the visual scene, identify jokes from images, or predict virality.
-- Subtitle rendering is basic synchronized text, not animated word-by-word karaoke captions.
-- The user must select the suggested moment; fully automatic multi-clip batch export is not implemented.
+- A YouTube URL provides metadata only. It does not provide the video file.
+- The new persistent queue currently renders a vertical crop but does not burn subtitles into that queued output. Use the synchronous editor for its existing subtitle path.
+- Moment suggestions are transcript heuristics. Visual scene understanding, reliable joke detection, and viral prediction are not implemented.
+- The browser-only editor is experimental and may exceed Android memory limits.
+- No physical Android end-to-end test has been completed yet.
+- Do not treat the current repository as a deployed app. A server must be started and persistent storage configured.
 
-## Run locally
+## Run on a private server
 Requires Python 3.11 and FFmpeg.
+
 ```bash
 pip install -r requirements.txt
-uvicorn app:app --host 0.0.0.0 --port 10000
+uvicorn app:app --host 127.0.0.1 --port 10000
 ```
-Open `http://localhost:10000`. The first transcription may download the Whisper model, so it can take longer.
 
-## Docker deployment
-The Dockerfile installs FFmpeg and Python dependencies. Deploy the Docker service using `render.yaml` or another host that supports long-running Python processes, FFmpeg, file uploads, and sufficient memory/disk.
+Open `http://127.0.0.1:10000` from the same device. For access from an Android phone on a private network, bind to the server's private interface and restrict access with a trusted private network/VPN. Do not expose the API directly to the public internet without adding access protection.
 
-## Cloudflare Pages
-The single frontend source is `web/index.html`. It can be deployed as a static Cloudflare Pages site with:
-- Build command: leave empty
-- Build output directory: `web`
+## Storage
+The default database and job files are stored under `data/`. Keep this directory on persistent storage and back it up before upgrades. Docker deployments must mount a persistent writable volume at `/app/data`.
 
-Set the app's **Alamat API server** to the HTTPS URL of the deployed FastAPI backend. The static Pages site alone cannot transcribe or render videos.
+## Resource limits
+- Maximum source upload: 500 MB (the hosting/server ingress may impose a lower limit).
+- Maximum source duration: 10 minutes.
+- Maximum selected clip duration: 180 seconds.
+- Render queue default: up to 5 pending/active jobs.
+- Free hosting does not guarantee always-on service or unlimited CPU, memory, or storage.
 
-## Limits and rights
-- Maximum upload size: 500 MB (the selected hosting provider may impose a lower limit).
-- Maximum clip duration: 180 seconds.
-- Only process video you own or have permission to edit and reuse. Permission for the video does not automatically cover third-party music or footage inside it.
-- Free hosting may sleep, limit memory, or reject large uploads. No unlimited free compute is promised.
-
-### Automated rendering check
-
-The GitHub Actions validation workflow installs FFmpeg and creates a short synthetic video to verify vertical MP4 rendering with burned-in subtitles through the API.
-
-## Local AI Auto Editor (beta)
-
-A no-backend browser prototype is available at [web/local-editor.html](web/local-editor.html). It uses FFmpeg.wasm for local media processing and Transformers.js with Whisper for local speech transcription, then automatically chooses one transcript-based segment, creates styled phrase subtitle overlays in the browser, and exports a vertical MP4. Open the static site over HTTPS in a modern Chromium browser on Android.
-
-The editor disposes the Whisper model after transcription to reduce memory pressure during rendering. Its service worker uses a versioned cache so a new deployment does not keep serving an older editor file.
-
-This is an early prototype, not the production-ready editor yet. Initial package/model downloads require internet; large models and video processing may exceed mobile memory. Moment selection is transcript-based (not visual understanding), and context-aware SFX/music, scene-driven zoom, silence removal, and multi-clip montage are not implemented. See [docs/LOCAL_AI_EDITOR.md](docs/LOCAL_AI_EDITOR.md).
+## Privacy and rights
+This is designed for one private owner, not as a public multi-user service. Keep the repository and server private. Only process video and audio you own or are authorized to edit and reuse; permission for a video does not automatically cover third-party music or footage inside it.
