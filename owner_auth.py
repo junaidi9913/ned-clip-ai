@@ -30,6 +30,11 @@ def _config():
     return required, password, secret
 
 
+def validate_owner_auth_config() -> None:
+    """Fail application startup when required owner credentials are absent or weak."""
+    _config()
+
+
 def _signature(secret: str, expires: int) -> str:
     message = f"ned-owner-session:{expires}".encode("utf-8")
     return hmac.new(secret.encode("utf-8"), message, hashlib.sha256).hexdigest()
@@ -77,6 +82,10 @@ def _same_origin(headers) -> bool:
 def _login_allowed(client: str, now: int) -> bool:
     attempts = [stamp for stamp in _LOGIN_ATTEMPTS.get(client, []) if now - stamp < LOGIN_WINDOW_SECONDS]
     _LOGIN_ATTEMPTS[client] = attempts
+    if len(_LOGIN_ATTEMPTS) > 1024:
+        for key in list(_LOGIN_ATTEMPTS):
+            if not _LOGIN_ATTEMPTS[key]:
+                _LOGIN_ATTEMPTS.pop(key, None)
     return len(attempts) < LOGIN_MAX_ATTEMPTS
 
 
