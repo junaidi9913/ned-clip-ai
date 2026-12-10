@@ -499,6 +499,8 @@ def download_job(job_id: str):
     job = JOB_STORE.get(job_id)
     if job is None:
         raise HTTPException(404, "Pekerjaan tidak ditemukan.")
+    if job["kind"] != "render":
+        raise HTTPException(400, "Pekerjaan ini tidak menghasilkan file MP4.")
     if job["state"] != "succeeded" or not Path(job["output_path"]).is_file():
         raise HTTPException(409, "Hasil video belum siap diunduh.")
     return FileResponse(job["output_path"], media_type="video/mp4", filename="NED-Clip-AI.mp4")
