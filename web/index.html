@@ -43,7 +43,7 @@ $('videoFile').addEventListener('change',async()=>{
      const transcript=document.createElement('div');transcript.className='hint';transcript.textContent=candidate.transcript;
      button.append(title,detail,transcript);button.addEventListener('click',()=>{$('clipStart').value=candidate.start;$('clipEnd').value=candidate.end;$('analysisStatus').textContent='Kandidat '+(index+1)+' dipilih. Tekan BUAT KLIP MP4 9:16.'});$('candidates').append(button);
     });
-    $('analysisStatus').textContent='Hasil analisis sebelumnya berhasil dipulihkan. Subtitle siap digunakan.';
+    $('analysisStatus').textContent='Hasil analisis sebelumnya berhasil dipulihkan. Sumber video masih tersimpan di server; render tidak perlu mengunggah ulang. Subtitle siap digunakan.';
     return;
    }
   }catch(error){$('analysisStatus').textContent='Tidak dapat memulihkan transkrip: '+error.message;return;}
@@ -87,7 +87,7 @@ async function monitorAnalysisJob(jobId){
   else if(job.state==='running')$('analysisStatus').textContent='Mengekstrak audio dan menjalankan Whisper: '+job.progress+'%. Proses tetap berjalan di server.';
   else if(job.state==='succeeded'){
    const data=payload.result||{};analyzedSegments=data.segments||[];localStorage.setItem('nedClipLastAnalysisJob',jobId);completedAnalysisJobId=jobId;
-   $('analysisStatus').textContent=(data.message||'Analisis selesai.')+' Bahasa terdeteksi: '+(data.language||'unknown')+'. Subtitle dari transkrip ini akan disertakan saat render.';
+   $('analysisStatus').textContent=(data.message||'Analisis selesai.')+' Bahasa terdeteksi: '+(data.language||'unknown')+'. Sumber video tersimpan di server; render tidak perlu mengunggah ulang.';
    (data.candidates||[]).forEach((candidate,index)=>{
     const button=document.createElement('button');button.type='button';button.className='btn';button.style.textAlign='left';
     const title=document.createElement('b');title.textContent='Kandidat '+(index+1)+' · skor heuristik '+candidate.score+'/100';
@@ -141,7 +141,7 @@ $('render').addEventListener('click',async()=>{
  if(!$('rights').checked){$('renderStatus').textContent='Konfirmasikan izin pemrosesan video terlebih dahulu.';return}
  if(!Number.isFinite(start)||!Number.isFinite(end)||start<0||end<=start||end-start>180){$('renderStatus').textContent='Rentang waktu tidak valid. Durasi maksimal 180 detik.';return}
  if(file&&file.size>500*1024*1024){$('renderStatus').textContent='Ukuran file maksimal 500 MB.';return}
- $('render').disabled=true;$('download').hidden=true;$('jobProgress').style.width='0%';$('renderStatus').textContent='Mengunggah video dan memasukkannya ke antrean server...';
+ $('render').disabled=true;$('download').hidden=true;$('jobProgress').style.width='0%';$('renderStatus').textContent=reuseAnalysis?'Menyiapkan video sumber yang sudah tersimpan dan memasukkan render ke antrean...':'Mengunggah video dan memasukkannya ke antrean server...';
  try{
   const body=new FormData();
   if(reuseAnalysis){body.append('analysis_job_id',completedAnalysisJobId);}
