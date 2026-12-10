@@ -111,7 +111,7 @@ async function transcribeWav(ff){
   model=await pipeline('automatic-speech-recognition','onnx-community/whisper-tiny',{dtype:'q8'});
   // This ONNX export does not expose cross-attention tensors required by word alignment.
   // Request timestamped chunks instead; phrase timing is approximate, but supported.
-  const result=await model(audioUrl,{chunk_length_s:25,stride_length_s:5,return_timestamps:true});
+  const result=await model(audioUrl,{chunk_length_s:25,stride_length_s:5,return_timestamps:true,language:'indonesian',task:'transcribe'});
   if(!Array.isArray(result.chunks)||!result.chunks.length)throw Error('Whisper tidak mengembalikan segmen bertimestamp. Coba video yang lebih pendek dan audio yang jelas.');
   return result;
  }
