@@ -7,6 +7,10 @@ services:
     restart: unless-stopped
     environment:
       PORT: "10000"
+      NED_REQUIRE_AUTH: "${NED_REQUIRE_AUTH:-true}"
+      NED_AUTH_PASSWORD: "${NED_AUTH_PASSWORD:?Set a strong owner password in .env}"
+      NED_AUTH_SECRET: "${NED_AUTH_SECRET:?Set a random secret of at least 32 characters in .env}"
+      NED_COOKIE_SECURE: "${NED_COOKIE_SECURE:-true}"
       NED_JOB_ROOT: /app/data/jobs
       NED_JOB_DB: /app/data/ned-jobs.sqlite3
       NED_MAX_PENDING_RENDER_JOBS: "5"
