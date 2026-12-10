@@ -68,7 +68,7 @@ $('analyze').addEventListener('click',async()=>{
   const data=await response.json();if(!response.ok)throw new Error(data.detail||'Tidak dapat membuat pekerjaan analisis.');
   activeJobId=data.job.id;activeJobKind='analysis';localStorage.setItem('nedClipActiveJob',activeJobId);localStorage.setItem('nedClipActiveKind','analysis');
   await monitorAnalysisJob(activeJobId);
- }catch(error){$('analysisStatus').textContent='Analisis belum berhasil: '+error.message;}
+ }catch(error){$('videoFile').disabled=false;$('analysisStatus').textContent='Analisis belum berhasil: '+error.message;}
  finally{$('analyze').disabled=false;}
 });
 let activeJobId=localStorage.getItem('nedClipActiveJob')||null;
@@ -76,7 +76,7 @@ let activeJobKind=localStorage.getItem('nedClipActiveKind')||'render';
 let cancelRequested=false;
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function monitorAnalysisJob(jobId){
- cancelRequested=false;$('cancelRender').disabled=false;
+ $('videoFile').disabled=true;cancelRequested=false;$('cancelRender').disabled=false;
  while(true){
   const response=await fetch(normalizeApiBase()+'/api/jobs/'+encodeURIComponent(jobId));
   const payload=await response.json();if(!response.ok)throw new Error(payload.detail||'Status analisis tidak dapat dibaca.');
@@ -93,11 +93,11 @@ async function monitorAnalysisJob(jobId){
     const transcript=document.createElement('div');transcript.className='hint';transcript.textContent=candidate.transcript;
     button.append(title,detail,transcript);button.addEventListener('click',()=>{$('clipStart').value=candidate.start;$('clipEnd').value=candidate.end;$('analysisStatus').textContent='Kandidat '+(index+1)+' dipilih. Tekan BUAT KLIP MP4 9:16.'});$('candidates').append(button);
    });
-   localStorage.removeItem('nedClipActiveJob');localStorage.removeItem('nedClipActiveKind');activeJobId=null;activeJobKind='render';$('cancelRender').disabled=true;return;
+   localStorage.removeItem('nedClipActiveJob');localStorage.removeItem('nedClipActiveKind');activeJobId=null;activeJobKind='render';$('cancelRender').disabled=true;$('videoFile').disabled=false;return;
   }else if(job.state==='cancelled'){
    $('analysisStatus').textContent='Analisis berhasil dibatalkan.';localStorage.removeItem('nedClipActiveJob');localStorage.removeItem('nedClipActiveKind');activeJobId=null;activeJobKind='render';$('cancelRender').disabled=true;return;
   }else if(job.state==='failed'){
-   localStorage.removeItem('nedClipActiveJob');localStorage.removeItem('nedClipActiveKind');activeJobId=null;activeJobKind='render';$('cancelRender').disabled=true;
+   localStorage.removeItem('nedClipActiveJob');localStorage.removeItem('nedClipActiveKind');activeJobId=null;activeJobKind='render';$('cancelRender').disabled=true;$('videoFile').disabled=false;
    throw new Error('Analisis gagal ('+(job.error_code||'UNKNOWN')+'). Coba file atau model lebih ringan.');
   }
   await wait(1300);
@@ -151,7 +151,7 @@ $('render').addEventListener('click',async()=>{
 if(activeJobId){
  if(activeJobKind==='analysis'){
   $('analysisStatus').textContent='Memulihkan status analisis sebelumnya...';
-  monitorAnalysisJob(activeJobId).catch(error=>{$('analysisStatus').textContent='Status analisis tidak tersedia: '+error.message;});
+  monitorAnalysisJob(activeJobId).catch(error=>{$('videoFile').disabled=false;$('analysisStatus').textContent='Status analisis tidak tersedia: '+error.message;});
  }else{
   $('renderStatus').textContent='Memulihkan status pekerjaan sebelumnya...';
   monitorJob(activeJobId).catch(error=>{$('renderStatus').textContent='Status pekerjaan tidak tersedia: '+error.message;});
