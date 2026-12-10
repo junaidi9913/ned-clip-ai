@@ -9,13 +9,12 @@
 </style></head><body><main>
 <header class="hero"><div class="logo">⚡</div><h1>NED CLIP AI</h1><div class="sub">LOCAL AI AUTO EDITOR</div><span class="tag">BETA · TANPA BACKEND SERVER</span></header>
 <section class="card">
-<div class="notice"><b>Privasi lokal:</b> file video diproses di browser pada perangkat ini dan tidak dikirim ke backend NED. Koneksi internet tetap diperlukan untuk unduhan library/model pertama kali. Model AI dan FFmpeg berasal dari penyedia pihak ketiga. Gunakan video yang kamu miliki atau diizinkan pemiliknya.</div>
-<label for="youtubeUrl">1. Masukkan tautan YouTube</label><input class="field" id="youtubeUrl" type="url" inputmode="url" placeholder="https://www.youtube.com/watch?v=..." autocomplete="url"><div id="youtubeInfo" class="mini hidden" aria-live="polite"></div><label for="video">2. Pilih file video sumber dari HP</label><input class="field" id="video" type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v">
-<video id="sourcePreview" class="preview hidden" controls playsinline></video>
+<div class="notice"><b>Privasi lokal:</b> video hanya dapat diproses di browser jika sumber videonya tersedia di perangkat. Mode tanpa unggah file belum dapat memproses tautan YouTube. Koneksi internet tetap diperlukan untuk unduhan library/model pertama kali. Model AI dan FFmpeg berasal dari penyedia pihak ketiga. Gunakan video yang kamu miliki atau diizinkan pemiliknya.</div>
+<label for="youtubeUrl">Masukkan tautan YouTube</label><input class="field" id="youtubeUrl" type="url" inputmode="url" placeholder="https://www.youtube.com/watch?v=..." autocomplete="url"><div id="youtubeInfo" class="mini hidden" aria-live="polite"></div><div class="mini" style="margin-top:12px">Saat ini tautan hanya dapat dikenali dan ditampilkan thumbnail-nya. YouTube tidak memberikan file video untuk diproses langsung oleh editor lokal. Karena kamu memilih tanpa unggah file dan tanpa server, proses AI serta ekspor MP4 dari tautan belum tersedia.</div>
 <label for="style">Gaya editing otomatis</label><select class="field" id="style"><option value="viral">Viral Fast Cut — subtitle tebal dan cepat</option><option value="cinematic">Cinematic — subtitle elegan</option><option value="funny">Funny Meme — subtitle ekspresif</option><option value="knowledge">Knowledge — highlight informatif</option></select>
 <label class="row" style="justify-content:flex-start;font-weight:500"><input type="checkbox" id="rights"> Saya memiliki hak atau izin untuk mengedit dan menggunakan video ini.</label>
-<button class="btn" id="run">AI EDIT OTOMATIS & EKSPOR MP4</button>
-<div class="progress"><div class="bar" id="bar"></div></div><div class="status" id="status" role="status" aria-live="polite">Pilih video untuk memulai. AI akan mentranskripsi audio, memilih satu momen, membuat subtitle animasi statis per frasa, lalu merender MP4 vertikal.</div>
+<button class="btn" id="run" disabled title="Pemrosesan langsung dari tautan YouTube belum tersedia">PEMROSESAN VIDEO BELUM TERSEDIA</button>
+<div class="progress"><div class="bar" id="bar"></div></div><div class="status" id="status" role="status" aria-live="polite">Tempel tautan YouTube untuk mengenali video. Pemrosesan AI langsung dari tautan belum tersedia pada mode gratis tanpa server dan tanpa memilih file sumber.</div>
 </section>
 <section class="card hidden" id="resultCard"><div class="row"><b>Hasil AI Editor</b><span class="tag" id="styleTag"></span></div><video id="resultPreview" class="preview" controls playsinline></video><div class="status" id="decision"></div><a id="download" class="download" download="NED-Clip-AI.mp4">UNDUH MP4 KE HP</a></section>
 <section class="card"><b>Yang dikerjakan AI secara otomatis</b><div class="grid" style="margin-top:12px"><div class="mini"><b>01 · Transkripsi</b>Whisper multilingual di perangkat.</div><div class="mini"><b>02 · Pemilihan momen</b>Menilai kata kunci dan kepadatan ucapan.</div><div class="mini"><b>03 · Subtitle gaya modern</b>Kartu subtitle bergaya dengan kata sorotan.</div><div class="mini"><b>04 · Editing & ekspor</b>Potong otomatis, crop 9:16, MP4.</div></div><p class="muted">Batas beta: AI menganalisis audio/transkrip, belum memahami adegan visual atau ekspresi wajah. Zoom berdasarkan adegan, efek suara kontekstual, musik otomatis, dan montage multi-klip belum aktif. Hasil perlu ditinjau sebelum dipublikasikan.</p></section>
@@ -47,7 +46,6 @@ async function showYouTubeInfo(){
 $('youtubeUrl').addEventListener('change',showYouTubeInfo);
 $('youtubeUrl').addEventListener('paste',()=>setTimeout(showYouTubeInfo,0));
 const say=(s,p)=>{$('status').textContent=s;if(p!==undefined)$('bar').style.width=Math.max(0,Math.min(100,p))+'%'};
-$('video').addEventListener('change',()=>{videoFile=$('video').files[0]||null;if(videoUrl)URL.revokeObjectURL(videoUrl);if(videoFile){videoUrl=URL.createObjectURL(videoFile);$('sourcePreview').src=videoUrl;$('sourcePreview').classList.remove('hidden');say('Video siap: '+videoFile.name+' ('+(videoFile.size/1048576).toFixed(1)+' MB).',0)}});
 function rankSegments(words,duration){
  const candidates=[];
  for(let start=0;start<duration;start+=10){
