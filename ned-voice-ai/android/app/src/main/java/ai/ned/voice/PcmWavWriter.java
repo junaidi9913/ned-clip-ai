@@ -38,7 +38,7 @@ final class PcmWavWriter implements Closeable {
         }
     }
 
-    @Override public synchronized void close() throws IOException {
+    synchronized boolean writeSilence(int milliseconds) {\n        if (closed || milliseconds < 0 || milliseconds > 5000) return false;\n        long count = (long) SAMPLE_RATE * milliseconds / 1000L;\n        try {\n            for (long i = 0; i < count; i++) { file.write(0); file.write(0); }\n            samples += count;\n            return true;\n        } catch (IOException error) { return false; }\n    }\n\n    @Override public synchronized void close() throws IOException {
         if (closed) return;
         closed = true;
         long dataBytes = samples * 2L;
