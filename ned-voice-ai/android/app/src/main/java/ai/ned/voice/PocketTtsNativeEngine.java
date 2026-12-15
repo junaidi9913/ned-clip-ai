@@ -98,6 +98,42 @@ public final class PocketTtsNativeEngine implements VoiceEngine {
     }
 
 
+    /** Synthesize SSML as ordered speech segments and exact PCM silence gaps. */
+    public File synthesizeSsml(String ssml, File ownVoiceReference, File outputDirectory,
+                               java.util.function.Consumer<String> warningSink) throws Exception {
+        SsmlDocument document = SsmlDocument.parse(ssml);
+        if (warningSink != null) for (String warning : document.warnings) warningSink.accept(warning);
+        if (ownVoiceReference == null || !ownVoiceReference.isFile()) {
+            throw new IOException("Rekaman suara referensi tidak ditemukan.");
+        }
+        final NativePocketTts engine;
+        synchronized (this) {
+            if (nativeEngine == null) throw new IllegalStateException("Mesin belum dimuat.");
+            engine = nativeEngine;
+        }
+        if (outputDirectory == null) throw new IOException("Folder keluaran tidak tersedia.");
+        if (!outputDirectory.exists() && !outputDirectory.mkdirs()) throw new IOException("Folder keluaran tidak dapat dibuat.");
+        cancelled = false;
+        File output = new File(outputDirectory, String.format(Locale.US, "ned_voice_%d_%d.wav",
+                System.currentTimeMillis(), OUTPUT_SEQUENCE.incrementAndGet()));
+        try (PcmWavWriter writer = new PcmWavWriter(output)) {
+            for (SsmlDocument.Segment segment : document.segments) {
+                if (cancelled) throw new IOException("Sintesis dibatalkan.");
+                if (segment.pauseAfterMs > 0) {
+                    if (!writer.writeSilence(segment.pauseAfterMs)) throw new IOException("Gagal menulis jeda audio.");
+                } else if (segment.text != null && !segment.text.isEmpty()) {
+                    boolean ok = engine.synthesize(segment.text, ownVoiceReference.getAbsolutePath(), writer::write);
+                    if (!ok) throw new IOException("Sintesis segmen gagal: " + segment.text);
+                }
+            }
+        } catch (Throwable error) {
+            output.delete();
+            throw error;
+        }
+        if (output.length() <= 44) { output.delete(); throw new IOException("Mesin tidak menghasilkan audio yang valid."); }
+        return output;
+    }
+
     @Override public void cancel() {
         cancelled = true;
         NativePocketTts engine;
