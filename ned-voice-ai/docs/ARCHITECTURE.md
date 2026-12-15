@@ -34,7 +34,8 @@ Google Colab is not treated as a persistent web server. Free resources are tempo
 ## Security and privacy
 
 - Require the user to affirm ownership or authorization for the reference voice.
-- Validate file existence, size, duration, channels, and non-empty text.
+- Validate decoded audio duration, sample rate, numeric content, and channel count; normalize integer PCM and stereo to mono.
+- Delete the temporary reference WAV after each generation attempt.
 - Limit text length and serialize generation to reduce CPU/RAM spikes.
 - Do not put tokens or credentials in frontend code or Git.
 - Do not commit voice recordings, generated audio, or model weights.
@@ -46,6 +47,7 @@ Google Colab is not treated as a persistent web server. Free resources are tempo
 
 - [x] Mobile-first Gradio interface source created.
 - [x] Reference upload and text length validation implemented.
+- [x] Audio normalization helper unit-tested for PCM scaling, stereo conversion, duration, NaN, and channel count.
 - [x] Consent checkbox required before generation.
 - [x] Lazy model loading and CPU selection implemented.
 - [x] WAV output and preview wired in source.
