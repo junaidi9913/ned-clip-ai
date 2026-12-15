@@ -1,32 +1,20 @@
 package ai.ned.voice;
 
-import ai.onnxruntime.OrtEnvironment;
-
-/**
- * Verifies that the ONNX Runtime Android AAR and its native ARM64 library load.
- * This is a runtime smoke test only; it does not load a TTS graph or synthesize audio.
- */
+/** Native library load smoke test; this does not prove a model can synthesize speech. */
 public final class OnnxRuntimeProbe {
     private OnnxRuntimeProbe() {}
-
     public static Result run() {
         try {
-            OrtEnvironment environment = OrtEnvironment.getEnvironment();
-            String version = environment.getVersion();
-            environment.close();
-            return new Result(true, "ONNX Runtime " + version + " berhasil dimuat. Model suara belum diuji.");
+            System.loadLibrary("ned_voice_native");
+            return new Result(true, "Library native NED berhasil dimuat; model belum diuji.");
         } catch (Throwable error) {
             String message = error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
-            return new Result(false, "ONNX Runtime gagal dimuat: " + message);
+            return new Result(false, "Library native gagal dimuat: " + message);
         }
     }
-
     public static final class Result {
         public final boolean loaded;
         public final String message;
-        Result(boolean loaded, String message) {
-            this.loaded = loaded;
-            this.message = message;
-        }
+        Result(boolean loaded, String message) { this.loaded = loaded; this.message = message; }
     }
 }
