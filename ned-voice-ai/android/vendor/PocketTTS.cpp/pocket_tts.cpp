@@ -1516,26 +1516,49 @@ public:
         }
         
         if (!raw) throw std::runtime_error("Failed to load audio: " + path);
-        
-        std::vector<float> mono(n);
-        for (size_t i = 0; i < n; ++i) {
-            float sum = 0;
-            for (unsigned c = 0; c < ch; ++c) sum += raw[i * ch + c];
-            mono[i] = sum / ch;
+
+        // Reject malformed/empty references before allocating tensors or resampling.
+        // Some decoders can return a non-null buffer with invalid stream metadata.
+        auto release_raw = [&]() {
+            if (ext == ".mp3") drmp3_free(raw, nullptr);
+            else if (ext == ".flac" || ext == ".ogg") drflac_free(raw, nullptr);
+            else drwav_free(raw, nullptr);
+            raw = nullptr;
+        };
+        if (ch == 0 || sr == 0 || n == 0) {
+            release_raw();
+            throw std::runtime_error("Invalid or empty voice reference audio: " + path);
         }
-        
-        if (ext == ".mp3") drmp3_free(raw, nullptr);
-        else if (ext == ".flac" || ext == ".ogg") drflac_free(raw, nullptr);
-        else drwav_free(raw, nullptr);
-        
+
+        std::vector<float> mono(n);
+        float peak = 0.0f;
+        for (size_t i = 0; i < n; ++i) {
+            double sum = 0.0;
+            for (unsigned channel = 0; channel < ch; ++channel) {
+                const float sample = raw[i * ch + channel];
+                if (std::isfinite(sample)) sum += sample;
+            }
+            const float mixed = static_cast<float>(sum / ch);
+            mono[i] = std::isfinite(mixed) ? mixed : 0.0f;
+            peak = std::max(peak, std::abs(mono[i]));
+        }
+
+        release_raw();
+
         if (sr != SR) {
             auto _ = g_prof.time("resample");
             mono = resample(mono, sr, SR);
         }
-        
-        float mx = *std::max_element(mono.begin(), mono.end(), [](float a, float b) { return std::abs(a) < std::abs(b); });
-        if (std::abs(mx) > 1) for (auto& s : mono) s /= std::abs(mx);
-        
+        if (mono.empty()) {
+            throw std::runtime_error("Voice reference contains no usable audio samples: " + path);
+        }
+
+        // Only prevent out-of-range samples; do not apply loudness normalization
+        // that could amplify room noise or change the reference recording's character.
+        if (peak > 1.0f) {
+            for (auto& sample : mono) sample /= peak;
+        }
+
         return {std::move(mono), SR};
     }
     
