@@ -89,7 +89,8 @@ def generate_voice(reference_audio, narration, consent):
 
     reference_path = validate_reference(reference_audio)
     try:
-        with generation_lock:
+        cleanup_old_outputs()
+        with _generation_lock:
             model = load_model()
             wav = model.generate(narration, audio_prompt_path=reference_path)
             audio = wav.detach().cpu().squeeze().numpy()
