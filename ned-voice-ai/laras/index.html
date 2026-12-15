@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111827">
+<title>NED Voice AI</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#0b1020;color:#f3f4f6}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at top,#1e293b 0,#0b1020 55%);padding:22px 14px 40px}
+main{max-width:760px;margin:auto}.brand{display:flex;align-items:center;gap:12px;margin:8px 0 22px}.mark{width:46px;height:46px;border-radius:14px;background:#4f46e5;display:grid;place-items:center;font-size:24px}.brand h1{font-size:22px;margin:0}.brand p{margin:2px 0 0;color:#9ca3af;font-size:13px}
+.card{background:#111827;border:1px solid #263244;border-radius:18px;padding:18px;margin:14px 0;box-shadow:0 12px 30px #0002}
+h2{font-size:17px;margin:0 0 8px}.muted{color:#9ca3af;font-size:13px;line-height:1.55;margin:6px 0 14px}
+button,.button{border:0;border-radius:12px;padding:13px 16px;font-weight:700;font-size:14px;cursor:pointer;background:#4f46e5;color:white}
+button:disabled{opacity:.45;cursor:wait}.secondary{background:#263244;color:#e5e7eb}.danger{background:#991b1b}.row{display:flex;gap:9px;flex-wrap:wrap}.row>*{flex:1}
+textarea,select,input[type=file]{width:100%;background:#0b1220;color:#f3f4f6;border:1px solid #374151;border-radius:12px;padding:12px;font:inherit}
+textarea{min-height:170px;resize:vertical;line-height:1.55}label{display:block;font-size:13px;color:#cbd5e1;margin:14px 0 7px}
+audio{width:100%;margin:12px 0}a{color:#a5b4fc}.status{font-size:13px;color:#cbd5e1;min-height:22px;margin-top:10px}.pill{display:inline-block;padding:5px 9px;border-radius:999px;background:#1e293b;color:#a5b4fc;font-size:11px}
+.recording{background:#991b1b}.hidden{display:none!important}.footer{text-align:center;color:#6b7280;font-size:12px;margin:24px 0}
+@media(min-width:620px){body{padding:34px 20px}.card{padding:22px}}
+</style>
+</head>
+<body><main>
+<header class="brand"><div class="mark">🎙️</div><div><h1>NED Voice AI</h1><p>Studio narasi Bahasa Indonesia dengan suara kamu</p></div></header>
+<section class="card">
+ <span class="pill">LANGKAH 1</span><h2 style="margin-top:12px">Simpan suara referensi</h2>
+ <p class="muted">Rekam 10–15 detik di tempat tenang. Bicara normal, tanpa musik atau gema. Suara ini disimpan di server pribadi agar tidak perlu diunggah setiap kali.</p>
+ <div class="row"><button id="record" class="secondary">● Mulai rekam</button><button id="stop" class="danger" disabled>■ Selesai rekam</button></div>
+ <label for="audioFile">Atau pilih rekaman dari HP</label><input id="audioFile" type="file" accept="audio/*,.m4a,.mp3,.wav,.ogg,.flac,.webm">
+ <audio id="recordPreview" controls class="hidden"></audio>
+ <button id="saveVoice" style="width:100%;margin-top:12px">Simpan suara saya</button>
+ <div id="voiceStatus" class="status">Memeriksa status suara…</div>
+</section>
+<section class="card">
+ <span class="pill">LANGKAH 2</span><h2 style="margin-top:12px">Tulis naskah narasi</h2>
+ <p class="muted">Masukkan teks Bahasa Indonesia. Teks panjang diproses per kalimat supaya hasilnya tidak terputus di tengah.</p>
+ <textarea id="script" maxlength="6000" placeholder="Contoh: Halo teman-teman, hari ini kita akan membahas fakta menarik yang mungkin belum pernah kamu ketahui..."></textarea>
+ <div class="muted" style="text-align:right"><span id="count">0</span> / 6000 karakter</div>
+ <label for="quality">Mode generasi</label><select id="quality"><option value="1">Cepat — 1 take (lebih cepat)</option><option value="3">Kualitas — 3 take (lebih lama)</option></select>
+ <button id="generate" style="width:100%;margin-top:14px">Buat narasi suara</button>
+ <div id="genStatus" class="status"></div>
+</section>
+<section class="card hidden" id="resultCard">
+ <span class="pill">HASIL</span><h2 style="margin-top:12px">Narasi kamu siap didengar</h2>
+ <audio id="resultAudio" controls></audio>
+ <a id="download" class="button" style="display:block;text-align:center;text-decoration:none" download>Unduh audio WAV</a>
+ <p id="meta" class="muted"></p>
+</section>
+<p class="footer">NED Voice AI · Gunakan hanya suara milik sendiri atau suara yang memiliki izin.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let recordedBlob=null,mediaRecorder=null,chunks=[];
+function status(id,msg){$(id).textContent=msg}
+async function refresh(){try{const r=await fetch('/api/status');if(!r.ok)throw Error();const d=await r.json();status('voiceStatus',d.voice_ready?'✓ Suara referensi sudah tersimpan.':'Belum ada suara tersimpan.');}catch{status('voiceStatus','Tidak dapat memeriksa status. Muat ulang halaman.');}}
+$('script').addEventListener('input',()=>$('count').textContent=$('script').value.length);
+$('record').onclick=async()=>{try{const stream=await navigator.mediaDevices.getUserMedia({audio:true});chunks=[];mediaRecorder=new MediaRecorder(stream);mediaRecorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};mediaRecorder.onstop=()=>{recordedBlob=new Blob(chunks,{type:mediaRecorder.mimeType||'audio/webm'});$('recordPreview').src=URL.createObjectURL(recordedBlob);$('recordPreview').classList.remove('hidden');stream.getTracks().forEach(t=>t.stop());};mediaRecorder.start();$('record').disabled=true;$('record').classList.add('recording');$('stop').disabled=false;status('voiceStatus','Sedang merekam… bicara dengan suara normal selama 10–15 detik.');}catch(e){status('voiceStatus','Mikrofon tidak tersedia. Izinkan akses mikrofon atau pilih file audio.');}};
+$('stop').onclick=()=>{if(mediaRecorder&&mediaRecorder.state!=='inactive'){mediaRecorder.stop();$('record').disabled=false;$('record').classList.remove('recording');$('stop').disabled=true;status('voiceStatus','Rekaman selesai. Tekan Simpan suara saya.');}};
+$('saveVoice').onclick=async()=>{const file=$('audioFile').files[0];if(!file&&!recordedBlob){status('voiceStatus','Rekam atau pilih file suara terlebih dahulu.');return;}const data=new FormData();data.append('file',file||new File([recordedBlob],'rekaman.webm',{type:recordedBlob.type}));$('saveVoice').disabled=true;status('voiceStatus','Menyimpan dan memproses rekaman…');try{const r=await fetch('/api/reference',{method:'POST',body:data});const d=await r.json();if(!r.ok)throw Error(d.detail||'Gagal menyimpan suara.');status('voiceStatus','✓ '+d.message+' Durasi referensi: '+d.duration_seconds+' detik.');}catch(e){status('voiceStatus',e.message);}finally{$('saveVoice').disabled=false;}};
+$('generate').onclick=async()=>{const text=$('script').value.trim();if(!text){status('genStatus','Masukkan naskah terlebih dahulu.');return;}if(text.length>6000){status('genStatus','Teks melebihi batas.');return;}$('generate').disabled=true;$('resultCard').classList.add('hidden');status('genStatus','Mesin sedang membuat suara. Proses pertama mungkin lebih lama karena pemanasan model…');try{const r=await fetch('/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,takes:Number($('quality').value)})});const d=await r.json();if(!r.ok)throw Error(d.detail||'Generasi gagal.');$('resultAudio').src=d.preview_url;$('download').href=d.download_url;$('meta').textContent='Durasi audio: '+(d.duration||'—')+' detik · WER: '+(d.wer||'tidak dihitung');$('resultCard').classList.remove('hidden');status('genStatus','Selesai. Dengarkan hasil atau unduh WAV.');}catch(e){status('genStatus',e.message);}finally{$('generate').disabled=false;}};
+refresh();
+</script></body></html>
