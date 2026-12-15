@@ -18,9 +18,9 @@ echo "$AAR_SHA256  $TMP/ort.aar" | sha256sum --check --status
 
 unzip -p "$TMP/ort.aar" jni/arm64-v8a/libonnxruntime.so \
   > "$ANDROID_PROJECT_ROOT/app/src/main/jniLibs/arm64-v8a/libonnxruntime.so"
-unzip -q "$TMP/ort.aar" 'headers/*.h' -d "$TMP"
+unzip -q "$TMP/ort.aar" 'headers/*' -d "$TMP"
 HEADER_DIR="$ANDROID_PROJECT_ROOT/app/src/main/third_party/onnxruntime/include/onnxruntime/core/session"
 rm -rf "$ANDROID_PROJECT_ROOT/app/src/main/third_party/onnxruntime"
 mkdir -p "$HEADER_DIR"
-cp "$TMP"/headers/*.h "$HEADER_DIR/"
+find "$TMP/headers" -type f -name "*.h" -exec cp {} "$HEADER_DIR/" \\;
 echo "Pinned ONNX Runtime $VERSION ARM64 library and headers prepared."
