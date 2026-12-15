@@ -74,8 +74,12 @@ Java_ai_ned_voice_NativePocketTts_nativeSynthesize(
     if (!engine || !engine->tts || !text || !voice || !sink) return JNI_FALSE;
     std::lock_guard<std::mutex> guard(engine->synthesis_mutex);
     const char* text_utf8 = env->GetStringUTFChars(text, nullptr);
+    if (!text_utf8) return JNI_FALSE;
     const char* voice_utf8 = env->GetStringUTFChars(voice, nullptr);
-    if (!text_utf8 || !voice_utf8) return JNI_FALSE;
+    if (!voice_utf8) {
+        env->ReleaseStringUTFChars(text, text_utf8);
+        return JNI_FALSE;
+    }
     void* stream = ptt_stream_start(engine->tts, text_utf8, voice_utf8);
     env->ReleaseStringUTFChars(text, text_utf8);
     env->ReleaseStringUTFChars(voice, voice_utf8);
