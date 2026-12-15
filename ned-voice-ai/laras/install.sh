@@ -5,9 +5,10 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
 
 if ! command -v docker >/dev/null 2>&1; then
-  echo "Docker belum terpasang. Pasang Docker Engine dan Compose Plugin terlebih dahulu."
-  echo "Panduan resmi: https://docs.docker.com/engine/install/ubuntu/"
-  exit 1
+  echo "Docker belum terpasang. Menjalankan installer resmi Docker untuk Ubuntu..."
+  curl -fsSL https://get.docker.com -o /tmp/ned-install-docker.sh
+  sudo sh /tmp/ned-install-docker.sh
+  rm -f /tmp/ned-install-docker.sh
 fi
 if ! sudo docker compose version >/dev/null 2>&1; then
   echo "Docker Compose Plugin belum tersedia. Pasang docker-compose-plugin."
