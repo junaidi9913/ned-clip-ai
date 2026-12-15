@@ -51,7 +51,7 @@ public final class PocketTtsNativeEngine implements VoiceEngine {
                     new File(modelDirectory, "tokenizer.model").getAbsolutePath(),
                     "int8", 0.3f, -6.0f, 1, 2, 180, 50);
             double warmupSeconds = candidate.warmup();
-            if (warmupSeconds < 0) throw new IOException("Native model warm-up gagal.");
+            if (!Double.isFinite(warmupSeconds) || warmupSeconds < 0) throw new IOException("Native model warm-up gagal.");
             nativeEngine = candidate;
         } catch (Throwable error) {
             candidate.close();
