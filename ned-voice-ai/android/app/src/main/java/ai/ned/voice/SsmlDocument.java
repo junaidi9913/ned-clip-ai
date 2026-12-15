@@ -23,6 +23,9 @@ import org.xml.sax.InputSource;
  * controls that the current PocketTTS model cannot yet perform acoustically.
  */
 public final class SsmlDocument {
+    private static final int MAX_SEGMENTS = 2048;
+    private static final int MAX_WARNINGS = 100;
+
     public static final class Segment {
         public final String text;
         public final int pauseAfterMs;
@@ -92,19 +95,19 @@ public final class SsmlDocument {
             String tag = element.getTagName().toLowerCase(Locale.ROOT);
             if ("break".equals(tag)) {
                 flush(speech, segments);
-                segments.add(Segment.pause(parseBreak(element, warnings)));
+                addSegment(segments, Segment.pause(parseBreak(element, warnings)));
             } else if ("sub".equals(tag)) {
                 String alias = element.getAttribute("alias");
                 if (!alias.isEmpty()) speech.append(alias);
                 else walk(element, speech, segments, warnings);
             } else {
-                if ("prosody".equals(tag)) warnings.add("prosody: rate/pitch/volume belum dapat diterapkan secara akustik oleh model saat ini.");
-                else if ("emphasis".equals(tag)) warnings.add("emphasis: penekanan suara belum didukung model saat ini; teks tetap dibaca.");
-                else if ("phoneme".equals(tag)) warnings.add("phoneme: IPA/phoneme belum diterapkan; teks asli tetap dibaca.");
-                else if ("say-as".equals(tag)) warnings.add("say-as: normalisasi khusus belum diterapkan; teks dibaca apa adanya.");
+                if ("prosody".equals(tag)) addWarning(warnings, "prosody: rate/pitch/volume belum dapat diterapkan secara akustik oleh model saat ini.");
+                else if ("emphasis".equals(tag)) addWarning(warnings, "emphasis: penekanan suara belum didukung model saat ini; teks tetap dibaca.");
+                else if ("phoneme".equals(tag)) addWarning(warnings, "phoneme: IPA/phoneme belum diterapkan; teks asli tetap dibaca.");
+                else if ("say-as".equals(tag)) addWarning(warnings, "say-as: normalisasi khusus belum diterapkan; teks dibaca apa adanya.");
                 else if (!"speak".equals(tag) && !"p".equals(tag) && !"s".equals(tag)
                         && !"voice".equals(tag) && !"lang".equals(tag)) {
-                    warnings.add("Tag <" + tag + "> belum dikenal; isi teks tetap dipertahankan.");
+                    addWarning(warnings, "Tag <" + tag + "> belum dikenal; isi teks tetap dipertahankan.");
                 }
                 walk(element, speech, segments, warnings);
             }
@@ -122,7 +125,7 @@ public final class SsmlDocument {
                 if (Double.isNaN(value) || Double.isInfinite(value)) throw new NumberFormatException();
                 return (int) Math.max(0, Math.min(5000, Math.round(value)));
             } catch (NumberFormatException ignored) {
-                warnings.add("Nilai break time tidak valid; jeda default 300 ms digunakan.");
+                addWarning(warnings, "Nilai break time tidak valid; jeda default 300 ms digunakan.");
                 return 300;
             }
         }
@@ -134,13 +137,25 @@ public final class SsmlDocument {
         if ("medium".equals(strength)) return 350;
         if ("strong".equals(strength)) return 600;
         if ("x-strong".equals(strength)) return 900;
-        warnings.add("Nilai break strength tidak dikenal; jeda default 300 ms digunakan.");
+        addWarning(warnings, "Nilai break strength tidak dikenal; jeda default 300 ms digunakan.");
         return 300;
     }
 
     private static void flush(StringBuilder speech, List<Segment> segments) {
         String value = speech.toString().replaceAll("\\s+", " ").trim();
-        if (!value.isEmpty()) segments.add(Segment.speech(value));
+        if (!value.isEmpty()) addSegment(segments, Segment.speech(value));
         speech.setLength(0);
+    }
+
+    private static void addSegment(List<Segment> segments, Segment segment) {
+        if (segments.size() >= MAX_SEGMENTS) {
+            throw new IllegalArgumentException("SSML terlalu kompleks (maksimal 2048 segmen).");
+        }
+        segments.add(segment);
+    }
+
+    private static void addWarning(List<String> warnings, String warning) {
+        if (warnings.size() < MAX_WARNINGS) warnings.add(warning);
+        else if (warnings.size() == MAX_WARNINGS) warnings.add("Peringatan lainnya disembunyikan.");
     }
 }
