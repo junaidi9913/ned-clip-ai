@@ -12,6 +12,11 @@ android {
         versionName '0.1.0-skeleton'
     }
 
+    defaultConfig {
+        // Voice models and native runtimes are currently ARM64-first.
+        ndk { abiFilters 'arm64-v8a' }
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
