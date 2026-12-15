@@ -1,45 +1,52 @@
 # NED Voice AI
 
-Personal voice-cloning and Indonesian narration studio, designed to be operated from an Android phone.
+Personal Indonesian voice-cloning and narration studio, designed for use from an Android phone.
 
 ## Current status
 
-**Phase 0 — foundation / prototype only.** The mobile web interface is a visual scaffold. Voice generation is not connected yet; do not treat this as a working voice-cloning service.
+**Phase 1 — source implementation created; deployment and real inference are not yet verified.** The Gradio backend is implemented, but it has not yet been run against the full model or a hosted Space. Do not treat it as production-ready.
 
-## Device constraints
+## Device and cost design
 
-The target device is Android with 4 GB RAM. It will only run the browser interface and upload/download audio. Model inference must run on a separate compute environment; running a multi-gigabyte voice model directly on this phone is not a realistic first target.
+- Android phone (4 GB RAM): browser interface only.
+- GitHub: source code and version history only; it does not run the AI model.
+- Hugging Face Spaces: proposed free CPU host, if its current limits can run the model.
+- No paid API and no paid compute are configured.
+- Free CPU capacity, cold-start time, and uptime are not guaranteed. If the free host cannot load or run the model, the application must report that honestly rather than silently using a paid service.
 
-## Zero-cost strategy
+## Model
 
-- Keep source code and version history on GitHub.
-- Build a lightweight, mobile-first web interface.
-- Evaluate a free CPU cloud runtime first, using short test clips and strict resource limits.
-- Treat free GPU access as optional and non-guaranteed. Do not depend on paid APIs, paid Spaces hardware, or a permanent free GPU.
-- If a free runtime cannot run the Indonesian model reliably, report that limitation rather than silently routing audio to a paid service.
+Candidate: [grandhigh/Chatterbox-TTS-Indonesian](https://huggingface.co/grandhigh/Chatterbox-TTS-Indonesian). Its model card documents Indonesian TTS and voice cloning from a reference audio prompt and lists Apache-2.0 for the fine-tuned model. The checkpoint files are multi-gigabyte. The model card recommends Python 3.11+ and GPU for best performance; CPU-only operation is an experiment, not a guarantee.
 
-## Candidate model
+The upstream Chatterbox codebase is now archived/retired, so dependency and security maintenance are risks. Review the model and upstream licenses before redistribution.
 
-Initial candidate: [Chatterbox TTS Indonesian](https://github.com/Muzhaka/Chatterbox-TTS-Indonesian), which describes Indonesian TTS and zero-shot voice cloning. Its model checkpoint is approximately 5.3 GB, so the runtime must be validated before integration. The upstream Chatterbox project is archived/retired; compatibility and maintenance risks must be tested.
+## Implemented source
 
-## Planned capabilities
+- `backend/app.py` — Gradio UI, upload validation, consent gate, lazy model loading, voice-cloning generation, WAV output.
+- `backend/requirements.txt` — Python dependencies for a CPU-first experiment.
+- `backend/README.md` — Hugging Face Spaces deployment instructions.
+- `web/index.html` — lightweight Android visual prototype; it is not connected to inference.
+- `docs/ARCHITECTURE.md` — design and acceptance criteria.
+- `.gitignore` — excludes voice samples, model weights, and local artifacts.
 
-1. Upload a clean voice reference recording owned by the user.
-2. Create and manage a private voice profile.
-3. Enter Indonesian narration text.
-4. Generate speech from the reference voice.
-5. Preview and download WAV; MP3 export can be added after the audio pipeline is verified.
-6. Delete the uploaded reference and generated files.
+## Deploying the backend
+
+See [backend/README.md](backend/README.md). Create a **private** Gradio Space if the host offers that option, select free CPU Basic only, and upload the contents of the backend folder to the Space root. Never make a personal voice-cloning endpoint public without authentication and abuse controls.
+
+## Current limitations
+
+- The model has not yet been loaded or tested on a free CPU Space.
+- A 4 GB Android phone cannot run this model locally.
+- CPU inference may be too slow or exceed memory limits.
+- Output is WAV only; MP3 export is not implemented.
+- Persistent voice profiles are not implemented; no user recording should be committed to GitHub.
+- App authentication, automatic deletion verification, and production abuse controls are not yet implemented.
+- The frontend prototype in `web/` is a separate mockup; the Gradio backend currently provides the actual planned UI.
 
 ## Privacy and consent
 
-Only clone a voice the user owns or has explicit permission to use. Reference recordings and generated audio must not be committed to GitHub. Do not store voice samples in public repositories, logs, or public demo assets.
+Only clone a voice you own or have explicit permission to use. Do not upload private voice samples to this GitHub repository. Hosting providers may temporarily process uploaded audio; review their privacy and retention policies before testing. Use a private Space and avoid sensitive recordings.
 
-## Repository layout
+## Development branch
 
-- `web/` — mobile-first prototype interface.
-- `docs/ARCHITECTURE.md` — architecture, constraints, and acceptance criteria.
-
-## Important
-
-This project is currently being developed on a separate branch inside the existing `ned-clip-ai` repository so that the `main` branch and the NED Clip AI application remain unchanged. A dedicated `ned-voice-ai` repository should be created before production deployment.
+This work is isolated on `feature/ned-voice-ai-bootstrap` inside `junaidi9913/ned-clip-ai`. The NED Clip AI `main` branch has not been changed. A dedicated repository can be created later if the GitHub connection supports repository creation.
