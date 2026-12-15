@@ -4,25 +4,26 @@ Personal Indonesian voice-cloning and narration studio, designed for use from an
 
 ## Current status
 
-**Source implementation is in place; deployment and real inference are not yet verified.** The Gradio backend is implemented, but it has not yet been run against the full model or a hosted Space. Do not treat it as production-ready.
+**The recommended engine has changed to Laras (CPU-first Indonesian voice cloning).** A private mobile web wrapper, Docker Compose stack, setup scripts, and validation tests have been added. The previous Chatterbox backend remains as an experimental/legacy path. The new Laras stack has not yet been deployed to a real VM or tested end-to-end with your voice; do not treat it as production-ready yet.
 
 ## Device and cost design
 
 - Android phone (4 GB RAM): browser interface only.
 - GitHub: source code and version history only; it does not run the AI model.
-- Hugging Face Spaces: optional host only if the account has eligible Gradio compute (for example, an applicable PRO plan or compute grant). CPU Basic Gradio Spaces are not generally free to create/run for accounts without that eligibility.
+- Recommended host: Oracle Cloud Always Free Ampere A1 (2 OCPU / 12 GB total account quota; actual VM allocation and region capacity vary). The app guide recommends 2 OCPU / 4 GB RAM. Card verification and idle reclamation caveats apply.
 - No paid API or paid hardware is configured by this project. Hosting eligibility is a separate account requirement.
 - Free CPU capacity, cold-start time, and uptime are not guaranteed. If the free host cannot load or run the model, the application must report that honestly rather than silently using a paid service.
 
 ## Model
 
-Candidate: [grandhigh/Chatterbox-TTS-Indonesian](https://huggingface.co/grandhigh/Chatterbox-TTS-Indonesian). Its model card documents Indonesian TTS and voice cloning from a reference audio prompt and lists Apache-2.0 for the fine-tuned model. The checkpoint files are multi-gigabyte. The model card recommends Python 3.11+ and GPU for best performance; CPU-only operation is an experiment, not a guarantee.
+Legacy candidate: [grandhigh/Chatterbox-TTS-Indonesian](https://huggingface.co/grandhigh/Chatterbox-TTS-Indonesian). The recommended engine is now [Laras](https://github.com/Urdemonlord/laras-tts), based on Pocket TTS Indonesian ONNX weights. Its model card documents Indonesian TTS and voice cloning from a reference audio prompt and lists Apache-2.0 for the fine-tuned model. The checkpoint files are multi-gigabyte. The model card recommends Python 3.11+ and GPU for best performance; CPU-only operation is an experiment, not a guarantee.
 
 The upstream Chatterbox codebase is now archived/retired, so dependency and security maintenance are risks. Review the model and upstream licenses before redistribution.
 
 ## Implemented source
 
-- `backend/app.py` — Gradio UI, consent gate, lazy model loading, voice-cloning generation, WAV output.
+- `backend/app.py` — legacy Chatterbox Gradio experiment; not the recommended deployment path.
+- `laras/` — recommended CPU-first stack: authenticated mobile web UI, voice upload/recording, FastAPI wrapper, Docker Compose engine, private Tailscale HTTPS setup, and deployment guide.
 - `backend/audio_utils.py` — validated audio normalization for browser uploads and microphone recordings.
 - `backend/test_audio_utils.py` — unit tests for PCM scaling, stereo conversion, invalid duration, invalid samples, and channel limits.
 - `backend/requirements.txt` — Python dependencies for a CPU-first experiment.
@@ -32,16 +33,16 @@ The upstream Chatterbox codebase is now archived/retired, so dependency and secu
 
 ## Deploying the backend
 
-See [backend/README.md](backend/README.md). The GitHub deployment workflow can create a **private** Gradio Space and upload the backend, but Hugging Face currently requires eligible compute access for Gradio Spaces; do not assume CPU Basic is available on a free account. Never make a personal voice-cloning endpoint public without authentication and abuse controls.
+See [laras/README.md](laras/README.md) for the recommended Oracle Always Free + Tailscale private deployment. The Chatterbox Hugging Face Space workflow is retained only for the legacy experiment. Never make a personal voice-cloning endpoint public without authentication and abuse controls.
 
 ## Current limitations
 
-- The model has not yet been loaded or tested on a free CPU Space.
-- A 4 GB Android phone cannot run this model locally.
+- The Laras stack has not yet been deployed to a real VM or tested end-to-end with a personal voice recording.
+- The Android phone remains a browser client; inference runs on the remote CPU VM.
 - CPU inference may be too slow or exceed memory limits.
 - Output is WAV only; MP3 export is not implemented.
-- Persistent voice profiles are not implemented; no user recording should be committed to GitHub.
-- App authentication, automatic deletion verification, and production abuse controls are not yet implemented.
+- One persistent reference recording is stored in a Docker volume on the private VM; voice-profile management beyond one reference is not implemented.
+- Basic login and private Tailscale access are implemented in source, but production deployment, automated backup/deletion verification, and real-world security testing remain outstanding.
 - The actual application UI is the Gradio interface served by the backend; there is no separate frontend to configure.
 
 ## Privacy and consent
