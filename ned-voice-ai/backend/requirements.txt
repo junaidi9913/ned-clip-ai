@@ -1,11 +1,11 @@
 # Python 3.11 recommended.
-# CPU-only target; no CUDA wheels or paid API are required.
+# CPU-only target. Chatterbox 0.1.1 pins NumPy 1.26.0 and Transformers 4.46.3.
 gradio==5.49.1
 chatterbox-tts==0.1.1
 huggingface_hub>=0.25.2,<1.0
 safetensors>=0.4.5
 soundfile>=0.12.1
-numpy>=1.26,<2.0
+numpy==1.26.0
 ml_dtypes>=0.4.1
-transformers==4.44.2
+transformers==4.46.3
 peft==0.11.1
