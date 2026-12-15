@@ -47,7 +47,7 @@ public class PcmWavWriterTest {
             file.readFully(data);
             assertEquals("data", new String(data, "US-ASCII"));
             assertEquals(6L, readUnsignedIntLE(file));
-            assertEquals(50L, file.length() - 44L);
+            assertEquals(6L, file.length() - 44L);
         }
     }
 
