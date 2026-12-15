@@ -1,5 +1,4 @@
 #include <jni.h>
-#include <atomic>
 #include <mutex>
 #include <string>
 
@@ -16,7 +15,8 @@ void ptt_free_audio(float*);
 
 struct NedEngine {
     void* tts = nullptr;
-    std::atomic<void*> active_stream{nullptr};
+    void* active_stream = nullptr;
+    std::mutex stream_mutex;
     std::mutex synthesis_mutex;
 };
 
@@ -81,7 +81,10 @@ Java_ai_ned_voice_NativePocketTts_nativeSynthesize(
     env->ReleaseStringUTFChars(voice, voice_utf8);
     if (!stream) return JNI_FALSE;
 
-    engine->active_stream.store(stream);
+    {
+        std::lock_guard<std::mutex> stream_guard(engine->stream_mutex);
+        engine->active_stream = stream;
+    }
     jclass sink_class = env->GetObjectClass(sink);
     jmethodID on_audio = sink_class ? env->GetMethodID(sink_class, "onAudio", "([F)Z") : nullptr;
     bool success = on_audio != nullptr && !env->ExceptionCheck();
@@ -107,7 +110,10 @@ Java_ai_ned_voice_NativePocketTts_nativeSynthesize(
         if (env->ExceptionCheck()) { env->ExceptionClear(); success = false; break; }
         if (!accepted) { success = false; break; }
     }
-    engine->active_stream.store(nullptr);
+    {
+        std::lock_guard<std::mutex> stream_guard(engine->stream_mutex);
+        engine->active_stream = nullptr;
+    }
     ptt_stream_end(stream);
     if (sink_class) env->DeleteLocalRef(sink_class);
     return success ? JNI_TRUE : JNI_FALSE;
@@ -117,7 +123,8 @@ extern "C" JNIEXPORT void JNICALL
 Java_ai_ned_voice_NativePocketTts_nativeStop(JNIEnv*, jobject, jlong value) {
     auto* engine = engine_from(value);
     if (engine) {
-        if (void* stream = engine->active_stream.load()) ptt_stream_cancel(stream);
+        std::lock_guard<std::mutex> stream_guard(engine->stream_mutex);
+        if (engine->active_stream) ptt_stream_cancel(engine->active_stream);
     }
 }
 
@@ -125,7 +132,10 @@ extern "C" JNIEXPORT void JNICALL
 Java_ai_ned_voice_NativePocketTts_nativeDestroy(JNIEnv*, jobject, jlong value) {
     auto* engine = engine_from(value);
     if (!engine) return;
-    if (void* stream = engine->active_stream.load()) ptt_stream_cancel(stream);
+    {
+        std::lock_guard<std::mutex> stream_guard(engine->stream_mutex);
+        if (engine->active_stream) ptt_stream_cancel(engine->active_stream);
+    }
     std::lock_guard<std::mutex> guard(engine->synthesis_mutex);
     ptt_destroy(engine->tts);
     delete engine;
