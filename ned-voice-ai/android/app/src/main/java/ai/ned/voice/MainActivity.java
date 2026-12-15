@@ -166,7 +166,7 @@ public final class MainActivity extends Activity {
         gap(root, 14);
 
         TextView note = label(
-                "SSML: tag break menghasilkan jeda nyata; tag sub alias mengganti pengucapan. Tag prosody, emphasis, say-as, dan phoneme belum didukung secara akustik oleh model saat ini dan akan diberi peringatan. Gunakan hanya suara sendiri atau suara dengan izin.,
+                "SSML: tag break menghasilkan jeda nyata; tag sub alias mengganti pengucapan. Tag prosody, emphasis, say-as, dan phoneme belum didukung secara akustik oleh model saat ini dan akan diberi peringatan. Gunakan hanya suara sendiri atau suara dengan izin.",
                 12);
         note.setTextColor(0xFF64748B);
         root.addView(note);
