@@ -52,3 +52,14 @@ Only clone a voice you own or have explicit permission to use. Do not upload pri
 ## Development branch
 
 This work is isolated on `feature/ned-voice-ai-bootstrap` inside `junaidi9913/ned-clip-ai`. The NED Clip AI `main` branch has not been changed. A dedicated repository can be created later if the GitHub connection supports repository creation.
+
+
+## Native Android offline target (in progress)
+
+The desired product direction is a native Android APK that performs synthesis locally, with one saved profile based only on the device owner's own voice, sequential batch generation, WAV export, and offline operation after model installation.
+
+This is **not implemented yet**. The current `laras/` folder is a remote Docker/server web app and requires a host. It must not be described as an offline Android application.
+
+An engineering assessment is maintained at [android/PORTING_ASSESSMENT.md](android/PORTING_ASSESSMENT.md). An existing community Pocket TTS Android engine demonstrates Kotlin/JNI + ONNX offline inference and reference-WAV import, but its documented model packs cover English, German, Italian, Portuguese and Spanish—not Indonesian. It is only a technical reference until Indonesian model compatibility is demonstrated.
+
+No APK is ready to install. The next gate is a proof-of-concept that synthesizes Indonesian text using the user's own reference WAV on an ARM64 Android device, then measures memory and batch stability on the target 4-GB phone.
