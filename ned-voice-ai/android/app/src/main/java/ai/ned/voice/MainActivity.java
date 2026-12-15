@@ -144,7 +144,7 @@ public final class MainActivity extends Activity {
         scriptTitle.setTypeface(null, Typeface.BOLD);
         root.addView(scriptTitle);
         script = new EditText(this);
-        script.setHint("Tulis naskah Bahasa Indonesia di sini...");
+        script.setHint("Tulis teks biasa atau SSML <speak>...</speak> di sini...");
         script.setMinLines(5);
         script.setGravity(0x00800003 | 0x00000010);
         root.addView(script, new LinearLayout.LayoutParams(
@@ -166,7 +166,7 @@ public final class MainActivity extends Activity {
         gap(root, 14);
 
         TextView note = label(
-                "Catatan: versi mesin ini memakai model Bahasa Indonesia Pocket TTS. Pengaturan emosi akting, batch ratusan naskah, dan pengeditan intonasi tingkat lanjut belum tersedia. Gunakan hanya suara sendiri atau suara dengan izin.",
+                "SSML awal: <break> menghasilkan jeda nyata dan <sub alias=\\\"...\\\"> mengganti pengucapan. prosody, emphasis, say-as, dan phoneme belum dapat diwujudkan oleh model; aplikasi akan memberi peringatan. Gunakan hanya suara sendiri atau suara dengan izin.",
                 12);
         note.setTextColor(0xFF64748B);
         root.addView(note);
