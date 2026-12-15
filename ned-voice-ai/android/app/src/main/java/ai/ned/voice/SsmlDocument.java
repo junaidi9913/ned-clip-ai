@@ -54,7 +54,7 @@ public final class SsmlDocument {
         }
         DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
         factory.setNamespaceAware(false);
-        setFeature(factory, XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        // Android XML providers may not implement FEATURE_SECURE_PROCESSING.\n        // Keep the mandatory DOCTYPE/entity restrictions below; do not fail\n        // the entire SSML parse solely because this optional feature is absent.\n        try { factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true); }\n        catch (Exception ignored) { /* Provider-specific optional feature. */ }
         factory.setXIncludeAware(false);
         factory.setExpandEntityReferences(false);
         setFeature(factory, "http://apache.org/xml/features/disallow-doctype-decl", true);
