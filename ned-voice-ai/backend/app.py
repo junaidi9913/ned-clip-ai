@@ -1,5 +1,4 @@
 import os
-import numbers
 import tempfile
 import threading
 import time
@@ -9,6 +8,7 @@ import gradio as gr
 import numpy as np
 import soundfile as sf
 import torch
+from audio_utils import normalize_reference_audio
 from huggingface_hub import hf_hub_download
 from safetensors.torch import load_file
 from chatterbox.tts import ChatterboxTTS
@@ -54,29 +54,12 @@ def save_reference_audio(audio_data):
         raise gr.Error("Rekam atau unggah suara referensi terlebih dahulu.")
     if not isinstance(audio_data, tuple) or len(audio_data) != 2:
         raise gr.Error("Format audio tidak dikenali. Coba rekam atau unggah ulang.")
-    sample_rate, samples = audio_data
-    if not isinstance(sample_rate, numbers.Integral) or sample_rate <= 0:
-        raise gr.Error("Sample rate audio tidak valid.")
-    sample_rate = int(sample_rate)
-    samples = np.asarray(samples)
-    if samples.ndim not in (1, 2) or samples.size == 0:
-        raise gr.Error("Audio kosong atau memiliki format kanal yang tidak didukung.")
-    if samples.ndim == 2 and samples.shape[1] > 2:
-        raise gr.Error("Gunakan audio mono atau stereo.")
-    if not np.issubdtype(samples.dtype, np.number) or not np.isfinite(samples).all():
-        raise gr.Error("Audio berisi data yang tidak valid.")
-    duration = samples.shape[0] / sample_rate
-    if duration < 1 or duration > MAX_REFERENCE_SECONDS:
-        raise gr.Error("Durasi rekaman harus antara 1 dan 30 detik.")
-    if samples.ndim == 2 and samples.shape[1] == 2:
-        samples = samples.mean(axis=1)
-    if np.issubdtype(samples.dtype, np.integer):
-        info = np.iinfo(samples.dtype)
-        scale = float(max(abs(info.min), abs(info.max)))
-        samples = samples.astype(np.float32) / scale
-    else:
-        samples = samples.astype(np.float32, copy=False)
-    samples = np.clip(samples, -1.0, 1.0)
+    try:
+        sample_rate, samples = normalize_reference_audio(
+            audio_data[0], audio_data[1], max_seconds=MAX_REFERENCE_SECONDS
+        )
+    except (TypeError, ValueError) as exc:
+        raise gr.Error(str(exc)) from exc
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     fd, path = tempfile.mkstemp(prefix="ned-voice-ref-", suffix=".wav", dir=str(OUTPUT_DIR))
     os.close(fd)
