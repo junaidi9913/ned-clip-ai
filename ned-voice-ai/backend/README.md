@@ -18,11 +18,18 @@ This is the Gradio backend for NED Voice AI. It uses the Indonesian Chatterbox f
 
 1. Create a Hugging Face account.
 2. Create a new **private Gradio Space** if private Spaces are available on your account. Select free CPU Basic hardware; do not select paid hardware. Do not deploy a personal voice-cloning endpoint publicly without authentication and abuse controls.
-3. Upload the contents of this folder (`app.py`, `requirements.txt`, and this README) to the Space root.
-4. Wait for dependency installation and model loading. The first startup downloads model weights and can take a long time.
-5. Open the Space URL on Android.
+3. In GitHub, open repository **Settings → Secrets and variables → Actions** and add:
+   - `HF_TOKEN`: a Hugging Face access token with write access to this Space.
+   - `HF_SPACE`: the Space ID in `username/space-name` format.
+4. Open **Actions → Deploy NED Voice AI to Hugging Face Space → Run workflow**. This uploads only the backend folder to the Space root. The token is stored as a GitHub secret and is not committed to source.
+5. Wait for dependency installation and model loading. The first startup downloads multi-gigabyte model weights and can take a long time.
+6. Open the private Space URL on Android while signed in to the authorized Hugging Face account.
 
 If you cannot create a private Space on the free tier, stop here rather than publishing your personal voice-cloning endpoint. Free CPU hardware is not guaranteed to have enough RAM or compute for this model. If it runs out of memory or times out, the app will report a failure. Do not upgrade to paid hardware unless you independently choose to.
+
+## GitHub deployment workflow
+
+The repository includes a manual deployment workflow at `.github/workflows/deploy-ned-voice-ai-space.yml`. It requires both repository secrets above and a Space that already exists. Do not run it before creating a private Space and configuring the secrets.
 
 ## Local run (for developers)
 
