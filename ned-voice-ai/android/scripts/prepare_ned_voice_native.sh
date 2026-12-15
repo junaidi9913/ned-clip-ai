@@ -22,5 +22,5 @@ unzip -q "$TMP/ort.aar" 'headers/*' -d "$TMP"
 HEADER_DIR="$ANDROID_PROJECT_ROOT/app/src/main/third_party/onnxruntime/include/onnxruntime/core/session"
 rm -rf "$ANDROID_PROJECT_ROOT/app/src/main/third_party/onnxruntime"
 mkdir -p "$HEADER_DIR"
-find "$TMP/headers" -type f -name "*.h" -exec cp {} "$HEADER_DIR/" \\;
+while IFS= read -r header; do cp "$header" "$HEADER_DIR/"; done < <(find "$TMP/headers" -type f -name "*.h")
 echo "Pinned ONNX Runtime $VERSION ARM64 library and headers prepared."
