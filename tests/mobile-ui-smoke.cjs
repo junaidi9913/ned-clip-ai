@@ -11,19 +11,19 @@ const { chromium } = require('playwright');
     });
     await page.goto('http://127.0.0.1:8765/web/index.html', { waitUntil: 'domcontentloaded' });
     await page.getByRole('heading', { name: 'NED CLIP AI' }).waitFor();
-    await page.locator('#render').waitFor({ state: 'visible' });
-    await page.locator('#cancelRender').waitFor({ state: 'visible' });
+    await page.locator('.card').first().waitFor({ state: 'visible' });
+    await page.getByRole('link', { name: /BUKA LOCAL AI EDITOR/i }).waitFor({ state: 'visible' });
     const layout = await page.evaluate(() => ({
       viewport: window.innerWidth,
       document: document.documentElement.scrollWidth,
-      renderWidth: document.querySelector('#render').getBoundingClientRect().width,
-      cancelVisible: !document.querySelector('#cancelRender').disabled,
+      cardWidth: document.querySelector('.card').getBoundingClientRect().width,
+      localEditorVisible: !!document.querySelector('a[href="./local-editor.html"]'),
     }));
     if (layout.document > layout.viewport + 1) {
       throw new Error('Mobile page has horizontal overflow: ' + JSON.stringify(layout));
     }
-    if (layout.renderWidth < layout.viewport * 0.7) {
-      throw new Error('Render control is too narrow for a mobile screen: ' + JSON.stringify(layout));
+    if (layout.cardWidth < layout.viewport * 0.7 || !layout.localEditorVisible) {
+      throw new Error('Mobile landing page controls are not laid out correctly: ' + JSON.stringify(layout));
     }
     await page.goto('http://127.0.0.1:8765/web/local-editor.html', { waitUntil: 'domcontentloaded' });
     await page.locator('#youtubeUrl').waitFor({ state: 'visible' });
