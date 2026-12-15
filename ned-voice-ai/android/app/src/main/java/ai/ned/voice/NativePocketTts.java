@@ -9,7 +9,7 @@ final class NativePocketTts implements AutoCloseable {
     private long handle;
 
     synchronized void create(String models, String voices, String tokenizer,
-                             String precision, float temperature, int lsdSteps,
+                             String precision, float temperature, float eosThreshold, int lsdSteps,
                              int threads, int sentencePauseMs, int maxTextTokens) {
         if (handle != 0) throw new IllegalStateException("Native engine already loaded");
         handle = nativeCreate(models, voices, tokenizer, precision, temperature,
@@ -43,7 +43,7 @@ final class NativePocketTts implements AutoCloseable {
     }
 
     private native long nativeCreate(String models, String voices, String tokenizer,
-                                     String precision, float temperature, int lsdSteps,
+                                     String precision, float temperature, float eosThreshold, int lsdSteps,
                                      int threads, int sentencePauseMs, int maxTextTokens);
     private native double nativeWarmup(long handle);
     private native boolean nativeSynthesize(long handle, String text, String voicePath, AudioSink sink);
