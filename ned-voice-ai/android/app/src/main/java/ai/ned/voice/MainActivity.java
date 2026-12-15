@@ -318,7 +318,7 @@ public final class MainActivity extends Activity {
     private void cancelCurrentWork() {
         installCancelled.set(true);
         if (engine != null) engine.cancel();
-        setBusy(false, "Permintaan pembatalan dikirim.");
+        status.setText("Pembatalan diminta. Menunggu proses berhenti dengan aman...");
     }
 
     private void refreshGenerateButton() {
