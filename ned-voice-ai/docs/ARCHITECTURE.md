@@ -58,3 +58,17 @@ Google Colab is not treated as a persistent web server. Free resources are tempo
 - [ ] Upload/output temporary-file cleanup is verified.
 - [ ] Private hosting/authentication and rate limits are configured.
 - [ ] MP3 export and persistent user-managed profiles (optional future work).
+
+
+## Recommended engine pivot (December 2026)
+
+The original Chatterbox backend is retained as a legacy experiment because its Indonesian checkpoint is multi-gigabyte and free hosting is not a reliable fit. The recommended deployment uses Laras / Pocket TTS Indonesian ONNX weights (about 160 MB), CPU inference, sentence chunking, Indonesian number normalization, and WAV output. See `../laras/README.md`.
+
+The Laras wrapper is designed for a private single-user VM:
+- FastAPI mobile interface with Basic authentication.
+- Reference audio upload/browser recording, converted to mono 48 kHz WAV and persisted in a Docker volume.
+- Internal Laras API call with an engine token; generated audio stored in a separate volume.
+- Docker port binds only to localhost; Tailscale Serve supplies private HTTPS.
+- Oracle Always Free is a possible host, not a guarantee. Current documented quota is 2 OCPU / 12 GB RAM total, with card verification, capacity limits, and idle reclamation caveats.
+
+Acceptance still requires a real deployment, health checks, model load, upload test, and successful WAV generation from the user's own consented voice.
