@@ -3,7 +3,7 @@ set -euo pipefail
 
 if ! command -v tailscale >/dev/null 2>&1; then
   echo "Memasang Tailscale dari repositori resmi..."
-  curl -fsSL https://tailscale.com/install.sh | sh
+  curl -fsSL https://tailscale.com/install.sh | sudo sh
 fi
 
 sudo systemctl enable --now tailscaled
