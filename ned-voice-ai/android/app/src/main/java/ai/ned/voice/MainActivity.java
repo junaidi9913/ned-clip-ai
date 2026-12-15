@@ -76,6 +76,7 @@ public final class MainActivity extends Activity {
 
         engine = new PocketTtsNativeEngine(getFilesDir());
         buildUi();
+        restoreVoiceReference();
         loadExistingModel();
     }
 
@@ -165,6 +166,20 @@ public final class MainActivity extends Activity {
         root.addView(note);
     }
 
+    private void restoreVoiceReference() {
+        File directory = new File(getFilesDir(), "voices");
+        String[] names = {"my_voice_reference.wav", "my_voice_reference.mp3", "my_voice_reference.flac"};
+        for (String name : names) {
+            File candidate = new File(directory, name);
+            if (candidate.isFile() && candidate.length() > 1024) {
+                voiceReference = candidate;
+                voiceButton.setText("Suara referensi tersimpan ✓");
+                break;
+            }
+        }
+        refreshGenerateButton();
+    }
+
     private void loadExistingModel() {
         File models = new File(getFilesDir(), "models");
         if (!models.isDirectory()) return;
@@ -231,9 +246,10 @@ public final class MainActivity extends Activity {
                 File directory = new File(getFilesDir(), "voices");
                 if (!directory.exists() && !directory.mkdirs()) throw new IllegalStateException("Folder suara tidak dapat dibuat.");
                 String mime = getContentResolver().getType(uri);
-                String extension = "audio/wav".equals(mime) ? ".wav" :
-                        ("audio/flac".equals(mime) ? ".flac" :
-                        ("audio/mpeg".equals(mime) ? ".mp3" : ".audio"));
+                String extension = "audio/wav".equals(mime) || "audio/x-wav".equals(mime) ? ".wav" :
+                        ("audio/flac".equals(mime) || "audio/x-flac".equals(mime) ? ".flac" :
+                        ("audio/mpeg".equals(mime) || "audio/mp3".equals(mime) ? ".mp3" : null));
+                if (extension == null) throw new IllegalStateException("Format belum didukung. Pilih WAV, MP3, atau FLAC.");
                 File target = new File(directory, "my_voice_reference" + extension);
                 try (InputStream in = getContentResolver().openInputStream(uri);
                      FileOutputStream out = new FileOutputStream(target)) {
