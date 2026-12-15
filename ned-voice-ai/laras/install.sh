@@ -22,8 +22,13 @@ if [ ! -f .env ]; then
   LOGIN_USER="${LOGIN_USER:-nedd}"
   read -r -s -p "Buat password login yang kuat: " LOGIN_PASSWORD
   echo
-  if [ "${#LOGIN_PASSWORD}" -lt 14 ]; then
-    echo "Password harus minimal 14 karakter."
+  if [[ ! "$LOGIN_USER" =~ ^[A-Za-z0-9_-]+$ ]]; then
+    echo "Nama pengguna hanya boleh berisi huruf, angka, garis bawah, dan tanda minus."
+    rm -f .env
+    exit 1
+  fi
+  if [[ ! "$LOGIN_PASSWORD" =~ ^[A-Za-z0-9_-]{14,}$ ]]; then
+    echo "Password minimal 14 karakter dan hanya boleh memakai huruf, angka, garis bawah, atau tanda minus."
     rm -f .env
     exit 1
   fi
@@ -38,8 +43,8 @@ else
   echo "File .env sudah ada; tidak menimpa kredensial."
 fi
 
-docker compose config >/dev/null
-docker compose up -d --build
+sudo docker compose config >/dev/null
+sudo docker compose up -d --build
 echo
 echo "NED Voice AI sedang disiapkan."
 echo "Model Indonesia sekitar 160 MB sedang diunduh dan diverifikasi."
