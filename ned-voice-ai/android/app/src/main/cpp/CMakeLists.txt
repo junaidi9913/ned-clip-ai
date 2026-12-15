@@ -5,8 +5,8 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
-get_filename_component(NED_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../../../.." ABSOLUTE)
-set(POCKET_CPP "${NED_ROOT}/ned-voice-ai/android/vendor/PocketTTS.cpp/pocket_tts.cpp")
+get_filename_component(NED_PROJECT_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../../../.." ABSOLUTE)
+set(POCKET_CPP "${NED_PROJECT_ROOT}/android/vendor/PocketTTS.cpp/pocket_tts.cpp")
 set(ORT_LIB "${CMAKE_CURRENT_LIST_DIR}/../jniLibs/${ANDROID_ABI}/libonnxruntime.so")
 set(ORT_HEADERS "${CMAKE_CURRENT_LIST_DIR}/../third_party/onnxruntime/include")
 
