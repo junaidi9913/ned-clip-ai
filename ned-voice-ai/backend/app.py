@@ -1,4 +1,5 @@
 import os
+import numbers
 import tempfile
 import threading
 import time
@@ -15,9 +16,7 @@ from chatterbox.tts import ChatterboxTTS
 MODEL_REPO = os.getenv("NED_MODEL_REPO", "grandhigh/Chatterbox-TTS-Indonesian")
 CHECKPOINT_FILE = os.getenv("NED_CHECKPOINT_FILE", "t3_cfg.safetensors")
 MAX_TEXT_CHARS = 500
-MAX_AUDIO_BYTES = 15 * 1024 * 1024
 MAX_REFERENCE_SECONDS = 30
-MAX_REFERENCE_SAMPLES = 48_000 * MAX_REFERENCE_SECONDS
 OUTPUT_DIR = Path(tempfile.gettempdir()) / "ned_voice_ai_outputs"
 OUTPUT_RETENTION_SECONDS = 2 * 60 * 60
 
@@ -56,8 +55,9 @@ def save_reference_audio(audio_data):
     if not isinstance(audio_data, tuple) or len(audio_data) != 2:
         raise gr.Error("Format audio tidak dikenali. Coba rekam atau unggah ulang.")
     sample_rate, samples = audio_data
-    if not isinstance(sample_rate, int) or sample_rate <= 0:
+    if not isinstance(sample_rate, numbers.Integral) or sample_rate <= 0:
         raise gr.Error("Sample rate audio tidak valid.")
+    sample_rate = int(sample_rate)
     samples = np.asarray(samples)
     if samples.ndim not in (1, 2) or samples.size == 0:
         raise gr.Error("Audio kosong atau memiliki format kanal yang tidak didukung.")
@@ -70,7 +70,13 @@ def save_reference_audio(audio_data):
         raise gr.Error("Durasi rekaman harus antara 1 dan 30 detik.")
     if samples.ndim == 2 and samples.shape[1] == 2:
         samples = samples.mean(axis=1)
-    samples = np.clip(samples, -1.0, 1.0).astype(np.float32, copy=False)
+    if np.issubdtype(samples.dtype, np.integer):
+        info = np.iinfo(samples.dtype)
+        scale = float(max(abs(info.min), abs(info.max)))
+        samples = samples.astype(np.float32) / scale
+    else:
+        samples = samples.astype(np.float32, copy=False)
+    samples = np.clip(samples, -1.0, 1.0)
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     fd, path = tempfile.mkstemp(prefix="ned-voice-ref-", suffix=".wav", dir=str(OUTPUT_DIR))
     os.close(fd)
