@@ -70,3 +70,22 @@ The app is single-user and intended to clone only the device owner's own voice. 
 ## Next implementation step
 
 Inspect both upstream codebases and model licenses, then run a proof-of-concept Android build of the strongest candidate. Only after a real Indonesian voice-reference synthesis succeeds should the project proceed to APK UI and batch queue integration.
+
+
+## Follow-up: PocketTTS Android Engine inspection (2026-12-15)
+
+Candidate repository: https://github.com/The-unknown-Shadowman/PocketTTS-Android-Engine
+
+Verified from its README and model-pack guide:
+- It is a real Kotlin/JNI Android application and documents offline on-device synthesis on ARM64.
+- It supports importing a WAV reference for voice cloning.
+- Its published model packs are English, German, Italian, Portuguese and Spanish. **There is no Indonesian pack in its documented releases.**
+- Its pack exporter is tied to a pinned upstream Pocket TTS source snapshot and currently documents only those five language configurations.
+- The app source is MIT, but the Pocket TTS weights and ONNX derivatives have separate CC-BY-4.0 conditions; the original Kyutai model page is gated and requires acceptance of its conditions.
+- It is therefore not a ready-made Indonesian solution and must not be adopted unchanged for NED Voice AI.
+
+Updated decision:
+- Do not bundle this third-party APK or advertise it as NED Voice AI.
+- It may be used as an engineering reference for Android JNI, ONNX Runtime integration, model-pack import, and offline storage.
+- The next proof-of-concept must test whether the Indonesian Pocket TTS weights used by Laras are graph-compatible with this Android JNI runtime. This requires inspecting the exact ONNX input/output names, tensor shapes, tokenizer, voice-conditioning path, and preprocessing. Similar model family names alone do not establish compatibility.
+- If compatible, create a custom Indonesian model pack with full attribution to the Indonesian model author and preserve CC-BY-4.0 terms. If not compatible, port the Laras Rust/ONNX runtime through Android NDK or stop and report the blocker.
