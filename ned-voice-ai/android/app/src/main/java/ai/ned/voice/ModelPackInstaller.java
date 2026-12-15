@@ -67,7 +67,6 @@ public final class ModelPackInstaller {
                 File target = new File(staging, entry.name);
                 downloadAndVerify(entry, target, cancelled, listener, completed, total);
                 completed += entry.size;
-                if (listener != null) listener.onProgress(entry.name, FILES.length, FILES.length, entry.size, entry.size);
             }
 
             File attribution = new File(staging, "MODEL_ATTRIBUTION.txt");
@@ -118,8 +117,8 @@ public final class ModelPackInstaller {
                     written += read;
                     if (written > entry.size) throw new IOException("Ukuran berkas melebihi manifes: " + entry.name);
                     output.write(buffer, 0, read);
-                    if (listener != null) listener.onProgress(entry.name, 0, FILES.length,
-                            written, total);
+                    if (listener != null) listener.onProgress(entry.name, (int) (completed == 0 ? 0 : 1), FILES.length,
+                            completed + written, total);
                 }
                 output.getFD().sync();
                 if (written != entry.size) throw new IOException("Unduhan tidak lengkap: " + entry.name);
