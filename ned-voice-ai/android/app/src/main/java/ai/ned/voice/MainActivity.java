@@ -245,6 +245,7 @@ public final class MainActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQUEST_EXPORT && resultCode == RESULT_OK && data != null && data.getData() != null) {
             Uri destination = data.getData();
+            setBusy(true, "Mengekspor WAV...");
             worker.execute(() -> copyOutputTo(destination));
             return;
         }
@@ -330,9 +331,15 @@ public final class MainActivity extends Activity {
             int count;
             while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
             out.flush();
-            runOnUiThread(() -> Toast.makeText(this, "WAV berhasil disimpan ke perangkat.", Toast.LENGTH_LONG).show());
+            runOnUiThread(() -> {
+                setBusy(false, "WAV berhasil disimpan ke perangkat.");
+                Toast.makeText(this, "WAV berhasil disimpan ke perangkat.", Toast.LENGTH_LONG).show();
+            });
         } catch (Throwable error) {
-            runOnUiThread(() -> Toast.makeText(this, "Ekspor gagal: " + safeMessage(error), Toast.LENGTH_LONG).show());
+            runOnUiThread(() -> {
+                setBusy(false, "Ekspor gagal: " + safeMessage(error));
+                Toast.makeText(this, "Ekspor gagal: " + safeMessage(error), Toast.LENGTH_LONG).show();
+            });
         }
     }
 
