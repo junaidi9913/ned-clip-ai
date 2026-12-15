@@ -17,11 +17,11 @@ This is the Gradio backend for NED Voice AI. It uses the Indonesian Chatterbox f
 ## Deploy to a free CPU Space
 
 1. Create a Hugging Face account.
-2. Create a new **private Gradio Space** if private Spaces are available on your account. Select free CPU Basic hardware; do not select paid hardware. Do not deploy a personal voice-cloning endpoint publicly without authentication and abuse controls.
+2. Decide the Space ID, for example `your-huggingface-username/ned-voice-ai`. The deployment workflow will create it as a private Gradio Space automatically (if your account permits private Spaces). It does not select paid hardware.
 3. In GitHub, open repository **Settings → Secrets and variables → Actions** and add:
    - `HF_TOKEN`: a Hugging Face access token with write access to this Space.
    - `HF_SPACE`: the Space ID in `username/space-name` format.
-4. Open **Actions → Deploy NED Voice AI to Hugging Face Space → Run workflow**. This uploads only the backend folder to the Space root. The token is stored as a GitHub secret and is not committed to source.
+4. Open **Actions → Deploy NED Voice AI to Hugging Face Space → Run workflow**. This creates the private Space if needed, then uploads only the backend folder to its root. The token is stored as a GitHub secret and is not committed to source.
 5. Wait for dependency installation and model loading. The first startup downloads multi-gigabyte model weights and can take a long time.
 6. Open the private Space URL on Android while signed in to the authorized Hugging Face account.
 
@@ -53,7 +53,7 @@ python app.py
 
 - CPU-only inference can be very slow.
 - A free Space may sleep while idle and may not have enough memory.
-- This app currently exports WAV only. MP3 export, persistent voice profiles, authentication, and automated file cleanup are not yet implemented.
+- This app currently exports WAV only. MP3 export, persistent voice profiles, authentication, and automated cleanup is best-effort and has not yet been verified on the hosted service.
 - No audio is stored in GitHub by this application, but hosting providers may process temporary uploads. Review the host's current privacy and retention terms before uploading personal voice data.
 
 ## Consent and safety
