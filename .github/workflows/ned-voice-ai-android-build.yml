@@ -58,7 +58,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Run SSML parser unit tests\n        run: gradle -p ned-voice-ai/android testDebugUnitTest --no-daemon\n      - name: Build debug APK
+      - name: Run SSML parser unit tests
+        run: gradle -p ned-voice-ai/android testDebugUnitTest --no-daemon
+      - name: Build debug APK
         run: gradle -p ned-voice-ai/android assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         if: success()
