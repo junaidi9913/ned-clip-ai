@@ -1,0 +1,17 @@
+# Never commit voice samples, model weights, generated audio, or local caches.
+*.wav
+*.mp3
+*.m4a
+*.flac
+*.safetensors
+*.ckpt
+*.pt
+*.pth
+.env
+.venv/
+__pycache__/
+*.py[cod]
+.gradio/
+.cache/
+outputs/
+voice_profiles/
