@@ -1,0 +1,10 @@
+# Python 3.11 recommended.
+# CPU-only target; no CUDA wheels or paid API are required.
+gradio==5.49.1
+chatterbox-tts==0.1.1
+huggingface_hub>=0.25.2,<1.0
+safetensors>=0.4.5
+soundfile>=0.12.1
+ml_dtypes>=0.4.1
+transformers==4.44.2
+peft==0.11.1
