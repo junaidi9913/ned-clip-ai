@@ -1,0 +1,36 @@
+name: NED Voice AI source checks
+
+on:
+  push:
+    branches:
+      - "feature/ned-voice-ai-bootstrap"
+    paths:
+      - "ned-voice-ai/**"
+      - ".github/workflows/ned-voice-ai-check.yml"
+  pull_request:
+    paths:
+      - "ned-voice-ai/**"
+      - ".github/workflows/ned-voice-ai-check.yml"
+  workflow_dispatch:
+
+jobs:
+  source-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Check Python syntax
+        run: python -m compileall -q ned-voice-ai/backend
+      - name: Check required project files
+        run: |
+          test -s ned-voice-ai/backend/app.py
+          test -s ned-voice-ai/backend/requirements.txt
+          test -s ned-voice-ai/backend/README.md
+          test -s ned-voice-ai/docs/ARCHITECTURE.md
+          test -s ned-voice-ai/web/index.html
+      - name: Check whitespace errors
+        run: git diff --check
