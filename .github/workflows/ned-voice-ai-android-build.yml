@@ -12,6 +12,10 @@ on:
       - '.github/workflows/ned-voice-ai-android-build.yml'
   workflow_dispatch:
 
+concurrency:
+  group: ned-voice-ai-android-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
