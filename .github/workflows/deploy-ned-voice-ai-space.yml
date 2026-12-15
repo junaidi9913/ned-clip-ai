@@ -1,0 +1,41 @@
+name: Deploy NED Voice AI to Hugging Face Space
+
+on:
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: feature/ned-voice-ai-bootstrap
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Hugging Face Hub client
+        run: python -m pip install --upgrade huggingface_hub
+      - name: Deploy backend folder to private Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_SPACE: ${{ secrets.HF_SPACE }}
+        run: |
+          if [ -z "$HF_TOKEN" ] || [ -z "$HF_SPACE" ]; then
+            echo "Missing HF_TOKEN or HF_SPACE repository secret."
+            exit 1
+          fi
+          python - <<'PY'
+          import os
+          from huggingface_hub import HfApi
+          api = HfApi(token=os.environ["HF_TOKEN"])
+          api.upload_folder(
+              folder_path="ned-voice-ai/backend",
+              repo_id=os.environ["HF_SPACE"],
+              repo_type="space",
+              commit_message="Deploy NED Voice AI backend",
+              ignore_patterns=["*.wav", "*.mp3", "*.m4a", "*.flac", "*.safetensors", ".env"],
+          )
+          print("Backend source uploaded to the configured Space.")
+          PY
