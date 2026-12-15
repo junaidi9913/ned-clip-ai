@@ -22,7 +22,9 @@ The upstream Chatterbox codebase is now archived/retired, so dependency and secu
 
 ## Implemented source
 
-- `backend/app.py` — Gradio UI, upload validation, consent gate, lazy model loading, voice-cloning generation, WAV output.
+- `backend/app.py` — Gradio UI, consent gate, lazy model loading, voice-cloning generation, WAV output.
+- `backend/audio_utils.py` — validated audio normalization for browser uploads and microphone recordings.
+- `backend/test_audio_utils.py` — unit tests for PCM scaling, stereo conversion, invalid duration, invalid samples, and channel limits.
 - `backend/requirements.txt` — Python dependencies for a CPU-first experiment.
 - `backend/README.md` — Hugging Face Spaces deployment instructions.
 - `docs/ARCHITECTURE.md` — design and acceptance criteria.
