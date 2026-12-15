@@ -5,7 +5,6 @@ import time
 from pathlib import Path
 
 import gradio as gr
-import numpy as np
 import soundfile as sf
 import torch
 from audio_utils import normalize_reference_audio
