@@ -3,6 +3,7 @@ package ai.ned.voice;
 import java.io.File;
 import java.io.IOException;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Native Indonesian Pocket TTS adapter.
@@ -18,6 +19,7 @@ public final class PocketTtsNativeEngine implements VoiceEngine {
     private final File voicesDirectory;
     private NativePocketTts nativeEngine;
     private volatile boolean cancelled;
+    private static final AtomicLong OUTPUT_SEQUENCE = new AtomicLong();
 
     public PocketTtsNativeEngine(File appFiles) {
         this.appFiles = appFiles;
@@ -48,7 +50,8 @@ public final class PocketTtsNativeEngine implements VoiceEngine {
             candidate.create(modelDirectory.getAbsolutePath(), voicesDirectory.getAbsolutePath(),
                     new File(modelDirectory, "tokenizer.model").getAbsolutePath(),
                     "int8", 0.3f, 1, 2, 180, 50);
-            candidate.warmup();
+            double warmupSeconds = candidate.warmup();
+            if (warmupSeconds < 0) throw new IOException("Native model warm-up gagal.");
             nativeEngine = candidate;
         } catch (Throwable error) {
             candidate.close();
@@ -73,11 +76,10 @@ public final class PocketTtsNativeEngine implements VoiceEngine {
         }
 
         cancelled = false;
-        float temperature = temperatureFor(style);
-        // Temperature is the only model-level delivery control currently exposed.
-        // It does not guarantee a semantic emotion or a human-directed acting performance.
+        // Model temperature is pinned to 0.3 during load; style is reserved for a future
+        // prosody layer and is not falsely presented as active emotional acting control.
         File output = new File(outputDirectory,
-                String.format(Locale.US, "ned_voice_%d.wav", System.currentTimeMillis()));
+                String.format(Locale.US, "ned_voice_%d_%d.wav", System.currentTimeMillis(), OUTPUT_SEQUENCE.incrementAndGet()));
         try (PcmWavWriter writer = new PcmWavWriter(output)) {
             boolean ok = engine.synthesize(text.trim(), ownVoiceReference.getAbsolutePath(), writer::write);
             if (!ok || cancelled) {
