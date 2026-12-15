@@ -97,11 +97,6 @@ public final class PocketTtsNativeEngine implements VoiceEngine {
         return output;
     }
 
-    private float temperatureFor(SpeechStyle style) {
-        // The native API currently receives a model temperature only at load time.
-        // Keep a stable default until runtime reconfiguration is implemented.
-        return 0.3f;
-    }
 
     @Override public void cancel() {
         cancelled = true;
