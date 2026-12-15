@@ -6,7 +6,7 @@ A native Android application scaffold (Java, Android Gradle Plugin 8.7.3, minSdk
 
 ## What it is not
 
-This is not a functioning voice-cloning app and it does not contain model weights, ONNX Runtime, JNI code, voice recording/import, audio synthesis, WAV encoding, ZIP export, or a working batch processor. The Generate control is intentionally disabled. `EngineProvider.create()` returns null until a real Indonesian on-device engine has passed proof-of-concept. This prevents a mock from being mistaken for AI inference.
+This is not a functioning voice-cloning app. It now includes the ONNX Runtime Android dependency and a runtime-load diagnostic, but contains no Indonesian model weights, JNI synthesis bridge, voice recording/import, audio synthesis, WAV encoding, ZIP export, or working batch processor. The Generate control is intentionally disabled. `EngineProvider.create()` returns null until a real Indonesian on-device engine has passed proof-of-concept. This prevents a mock from being mistaken for AI inference.
 
 ## Modules / responsibilities
 
