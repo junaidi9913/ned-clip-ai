@@ -2637,7 +2637,7 @@ extern "C" {
 
 void* ptt_create(const char* models_dir, const char* voices_dir,
                  const char* tokenizer_path, const char* precision,
-                 float temperature, int lsd_steps, int num_threads,
+                 float temperature, float eos_threshold, int lsd_steps, int num_threads,
                  int sentence_pause_ms, int max_text_tokens) {
     try {
         pocket_tts::Config cfg;
@@ -2646,6 +2646,7 @@ void* ptt_create(const char* models_dir, const char* voices_dir,
         if (tokenizer_path) cfg.tokenizer_path = tokenizer_path;
         if (precision) cfg.precision = precision;
         cfg.temperature = temperature;
+        cfg.eos_threshold = eos_threshold;
         cfg.lsd_steps = lsd_steps;
         cfg.num_threads = num_threads;
         cfg.sentence_pause_ms = std::clamp(sentence_pause_ms, 0, 2000);
