@@ -44,12 +44,14 @@ public final class SsmlDocument {
     public static SsmlDocument parse(String source) throws Exception {
         if (source == null || source.trim().isEmpty()) throw new IllegalArgumentException("Naskah kosong.");
         String input = source.trim();
+        if (input.length() > 1_048_576) throw new IllegalArgumentException("Naskah terlalu besar (maksimal 1 MB).");
         if (!input.startsWith("<")) {
             return new SsmlDocument(new ArrayList<>(Collections.singletonList(Segment.speech(input))),
                     new ArrayList<String>());
         }
         DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
         factory.setNamespaceAware(false);
+        setFeature(factory, XMLConstants.FEATURE_SECURE_PROCESSING, true);
         factory.setXIncludeAware(false);
         factory.setExpandEntityReferences(false);
         setFeature(factory, "http://apache.org/xml/features/disallow-doctype-decl", true);
@@ -117,6 +119,7 @@ public final class SsmlDocument {
                 if (time.endsWith("ms")) value = Double.parseDouble(time.substring(0, time.length() - 2));
                 else if (time.endsWith("s")) value = Double.parseDouble(time.substring(0, time.length() - 1)) * 1000.0;
                 else throw new NumberFormatException();
+                if (Double.isNaN(value) || Double.isInfinite(value)) throw new NumberFormatException();
                 return (int) Math.max(0, Math.min(5000, Math.round(value)));
             } catch (NumberFormatException ignored) {
                 warnings.add("Nilai break time tidak valid; jeda default 300 ms digunakan.");
@@ -124,12 +127,14 @@ public final class SsmlDocument {
             }
         }
         String strength = element.getAttribute("strength").toLowerCase(Locale.ROOT);
+        if (strength.isEmpty()) return 300;
         if ("none".equals(strength)) return 0;
         if ("x-weak".equals(strength)) return 100;
         if ("weak".equals(strength)) return 200;
         if ("medium".equals(strength)) return 350;
         if ("strong".equals(strength)) return 600;
         if ("x-strong".equals(strength)) return 900;
+        warnings.add("Nilai break strength tidak dikenal; jeda default 300 ms digunakan.");
         return 300;
     }
 
