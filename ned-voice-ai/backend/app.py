@@ -5,6 +5,7 @@ import time
 from pathlib import Path
 
 import gradio as gr
+import numpy as np
 import soundfile as sf
 import torch
 from huggingface_hub import hf_hub_download
@@ -16,6 +17,7 @@ CHECKPOINT_FILE = os.getenv("NED_CHECKPOINT_FILE", "t3_cfg.safetensors")
 MAX_TEXT_CHARS = 500
 MAX_AUDIO_BYTES = 15 * 1024 * 1024
 MAX_REFERENCE_SECONDS = 30
+MAX_REFERENCE_SAMPLES = 48_000 * MAX_REFERENCE_SECONDS
 OUTPUT_DIR = Path(tempfile.gettempdir()) / "ned_voice_ai_outputs"
 OUTPUT_RETENTION_SECONDS = 2 * 60 * 60
 
@@ -47,23 +49,37 @@ def load_model():
         return _model
 
 
-def validate_reference(audio_path):
-    if not audio_path:
-        raise gr.Error("Unggah rekaman suara milikmu terlebih dahulu.")
-    path = Path(audio_path)
-    if not path.is_file():
-        raise gr.Error("File audio tidak ditemukan. Unggah ulang rekaman.")
-    if path.stat().st_size > MAX_AUDIO_BYTES:
-        raise gr.Error("Ukuran rekaman maksimal 15 MB.")
-    try:
-        info = sf.info(str(path))
-    except Exception as exc:
-        raise gr.Error("Audio tidak dapat dibaca. Coba WAV atau MP3 yang valid.") from exc
-    if info.duration <= 0 or info.duration > MAX_REFERENCE_SECONDS:
-        raise gr.Error("Durasi rekaman harus antara 1 dan 30 detik.")
-    if info.channels > 2:
+def save_reference_audio(audio_data):
+    """Validate Gradio-decoded audio and persist a normalized temporary WAV."""
+    if audio_data is None:
+        raise gr.Error("Rekam atau unggah suara referensi terlebih dahulu.")
+    if not isinstance(audio_data, tuple) or len(audio_data) != 2:
+        raise gr.Error("Format audio tidak dikenali. Coba rekam atau unggah ulang.")
+    sample_rate, samples = audio_data
+    if not isinstance(sample_rate, int) or sample_rate <= 0:
+        raise gr.Error("Sample rate audio tidak valid.")
+    samples = np.asarray(samples)
+    if samples.ndim not in (1, 2) or samples.size == 0:
+        raise gr.Error("Audio kosong atau memiliki format kanal yang tidak didukung.")
+    if samples.ndim == 2 and samples.shape[1] > 2:
         raise gr.Error("Gunakan audio mono atau stereo.")
-    return str(path)
+    if not np.issubdtype(samples.dtype, np.number) or not np.isfinite(samples).all():
+        raise gr.Error("Audio berisi data yang tidak valid.")
+    duration = samples.shape[0] / sample_rate
+    if duration < 1 or duration > MAX_REFERENCE_SECONDS:
+        raise gr.Error("Durasi rekaman harus antara 1 dan 30 detik.")
+    if samples.ndim == 2 and samples.shape[1] == 2:
+        samples = samples.mean(axis=1)
+    samples = np.clip(samples, -1.0, 1.0).astype(np.float32, copy=False)
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    fd, path = tempfile.mkstemp(prefix="ned-voice-ref-", suffix=".wav", dir=str(OUTPUT_DIR))
+    os.close(fd)
+    try:
+        sf.write(path, samples, sample_rate, subtype="PCM_16")
+    except Exception as exc:
+        Path(path).unlink(missing_ok=True)
+        raise gr.Error("Audio gagal diproses. Coba rekam atau unggah ulang.") from exc
+    return path
 
 
 def cleanup_old_outputs():
@@ -87,7 +103,7 @@ def generate_voice(reference_audio, narration, consent):
     if len(narration) > MAX_TEXT_CHARS:
         raise gr.Error(f"Teks terlalu panjang. Maksimal {MAX_TEXT_CHARS} karakter per generasi.")
 
-    reference_path = validate_reference(reference_audio)
+    reference_path = save_reference_audio(reference_audio)
     try:
         cleanup_old_outputs()
         with _generation_lock:
@@ -110,6 +126,8 @@ def generate_voice(reference_audio, narration, consent):
             "Generasi gagal. Model mungkin belum selesai dimuat atau kapasitas CPU/RAM hosting gratis tidak cukup. "
             "Periksa log Space untuk detail teknis."
         ) from exc
+    finally:
+        Path(reference_path).unlink(missing_ok=True)
 
 
 with gr.Blocks(title="NED Voice AI", theme=gr.themes.Soft()) as demo:
@@ -118,14 +136,14 @@ with gr.Blocks(title="NED Voice AI", theme=gr.themes.Soft()) as demo:
         # NED Voice AI
         **Studio narasi Bahasa Indonesia dengan referensi suara milik sendiri.**
 
-        Versi beta: pemrosesan berjalan di server hosting, bukan di RAM HP.
+        Pemrosesan berjalan di server hosting; HP hanya digunakan untuk merekam, menulis, dan mengunduh.
         """
     )
     with gr.Row():
         with gr.Column():
             reference = gr.Audio(
                 label="Rekaman suara referensi (1–30 detik)",
-                type="filepath",
+                type="numpy",
                 sources=["upload", "microphone"],
             )
             narration = gr.Textbox(
