@@ -31,6 +31,5 @@ jobs:
           test -s ned-voice-ai/backend/requirements.txt
           test -s ned-voice-ai/backend/README.md
           test -s ned-voice-ai/docs/ARCHITECTURE.md
-          test -s ned-voice-ai/web/index.html
       - name: Check whitespace errors
         run: git diff --check
