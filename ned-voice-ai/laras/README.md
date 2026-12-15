@@ -37,24 +37,23 @@ Official docs: https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topi
 
 1. Create the Ubuntu ARM64 VM with the resources above and add your SSH public key.
 2. SSH into the VM from Android (for example, with an SSH client) or from a trusted computer.
-3. Install Docker Engine and the Docker Compose plugin using Docker's official Ubuntu instructions: https://docs.docker.com/engine/install/ubuntu/
-4. Copy/clone this repository branch and enter this directory:
+3. Copy/clone this repository branch and enter this directory:
 
    ```bash
    git clone --branch feature/ned-voice-ai-bootstrap https://github.com/junaidi9913/ned-clip-ai.git
    cd ned-clip-ai/ned-voice-ai/laras
    ```
 
-5. Run the guided installer:
+4. Run the guided installer:
 
    ```bash
    chmod +x install.sh tailscale-setup.sh
    ./install.sh
    ```
 
-   It creates strong internal tokens, asks you to create a login password, downloads/verifies the model bundle, and starts the two containers. Keep the password private.
+   It installs Docker Engine if needed using the official Docker convenience script, creates strong internal tokens, asks you to create a login password, downloads/verifies the model bundle, and starts the two containers. Keep the password private.
 
-6. Enable private HTTPS access:
+5. Enable private HTTPS access:
 
    ```bash
    ./tailscale-setup.sh
@@ -62,7 +61,7 @@ Official docs: https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topi
 
    Follow the Tailscale login URL. Then install Tailscale on your Android phone and sign in to the same Tailscale account. The server prints a private HTTPS `*.ts.net` address.
 
-7. Open that HTTPS address on your phone. Log in with the username/password you created. Record your voice once, save it, write narration, and generate.
+6. Open that HTTPS address on your phone. Log in with the username/password you created. Record your voice once, save it, write narration, and generate.
 
 The app port is bound only to localhost on the VM. Tailscale Serve provides HTTPS only to devices in your tailnet; do not expose port 8088 publicly. The web app also requires HTTP Basic login as a second layer.
 
