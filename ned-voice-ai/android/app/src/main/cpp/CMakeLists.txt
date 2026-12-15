@@ -30,6 +30,11 @@ FetchContent_Declare(dr_libs
     GIT_TAG 50bb723e6a459dbb781e26cefee4fd9ca6714d6a)
 FetchContent_MakeAvailable(sentencepiece dr_libs)
 target_compile_options(sentencepiece-static PRIVATE -w)
+foreach(spm_tool spm_decode spm_encode spm_export_vocab spm_normalize spm_train)
+    if(TARGET ${spm_tool})
+        target_link_libraries(${spm_tool} log)
+    endif()
+endforeach()
 
 add_library(ned_voice_native SHARED "${POCKET_CPP}" jni_bridge.cpp)
 target_compile_definitions(ned_voice_native PRIVATE PTT_SHARED_LIB)
