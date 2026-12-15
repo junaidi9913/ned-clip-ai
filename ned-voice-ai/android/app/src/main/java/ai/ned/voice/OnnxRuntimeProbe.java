@@ -1,6 +1,6 @@
 package ai.ned.voice;
 
-import com.microsoft.onnxruntime.OrtEnvironment;
+import ai.onnxruntime.OrtEnvironment;
 
 /**
  * Verifies that the ONNX Runtime Android AAR and its native ARM64 library load.
