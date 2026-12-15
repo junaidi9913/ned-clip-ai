@@ -1,71 +1,56 @@
 # NED Voice AI
 
-Personal Indonesian voice-cloning and narration studio, designed for use from an Android phone.
+A personal Indonesian voice-cloning and narration studio for Android. The target is local inference on the user's ARM64 phone, with no hosted inference API or per-generation charge.
 
-## Current status
+## Current status — native engine integration in progress
 
-**The recommended engine has changed to Laras (CPU-first Indonesian voice cloning).** A private mobile web wrapper, Docker Compose stack, setup scripts, and validation tests have been added. The previous Chatterbox backend remains as an experimental/legacy path. The new Laras stack has not yet been deployed to a real VM or tested end-to-end with your voice; do not treat it as production-ready yet.
+The Android project now contains:
+- A native Java Android application and NDK/CMake build configuration.
+- PocketTTS.cpp C++ inference runtime with a JNI bridge.
+- Pinned ONNX Runtime Android ARM64 dependency setup.
+- An Indonesian ONNX model installer with SHA-256 verification.
+- Private audio-reference import.
+- A native synthesis adapter that streams model output into PCM16 WAV.
+- A UI flow for model installation, reference import, generation, and playback.
 
-## Device and cost design
+**Important:** this is source-code integration, not proof that voice cloning works on the target phone yet. The latest native build must pass CI, then the model graphs must load and synthesize real Indonesian speech on a physical Android ARM64 device. No user voice has been uploaded or used in testing. Do not treat this app as production-ready yet.
 
-- Android phone (4 GB RAM): browser interface only.
-- GitHub: source code and version history only; it does not run the AI model.
-- Recommended host: Oracle Cloud Always Free Ampere A1 (2 OCPU / 12 GB total account quota; actual VM allocation and region capacity vary). The app guide recommends 2 OCPU / 4 GB RAM. Card verification and idle reclamation caveats apply.
-- No paid API or paid hardware is configured by this project. Hosting eligibility is a separate account requirement.
-- Free CPU capacity, cold-start time, and uptime are not guaranteed. If the free host cannot load or run the model, the application must report that honestly rather than silently using a paid service.
+## Target model
 
-## Model
+[Indonesian Pocket TTS by anak10thn](https://huggingface.co/anak10thn/pocket-tts-indonesian), using its 6-layer INT8 ONNX bundle. The public bundle is approximately 164 MB and includes the encoder, text conditioner, flow model, decoder, and tokenizer. The app downloads it on first setup and verifies the files using SHA-256 hashes before activation.
 
-Legacy candidate: [grandhigh/Chatterbox-TTS-Indonesian](https://huggingface.co/grandhigh/Chatterbox-TTS-Indonesian). The recommended engine is now [Laras](https://github.com/Urdemonlord/laras-tts), based on Pocket TTS Indonesian ONNX weights. Its model card documents Indonesian TTS and voice cloning from a reference audio prompt and lists Apache-2.0 for the fine-tuned model. The checkpoint files are multi-gigabyte. The model card recommends Python 3.11+ and GPU for best performance; CPU-only operation is an experiment, not a guarantee.
+Model weights are licensed CC BY 4.0 and require attribution. The installer writes attribution information into the installed model directory. Code and model weights have separate licenses.
 
-The upstream Chatterbox codebase is now archived/retired, so dependency and security maintenance are risks. Review the model and upstream licenses before redistribution.
+## Runtime design
 
-## Implemented source
+- Native Android ARM64 inference using ONNX Runtime.
+- PocketTTS.cpp C++17 runtime compiled with Android NDK and called through JNI.
+- SentencePiece tokenizer and local ONNX graphs.
+- Reference voice stored in app-private storage.
+- Streaming PCM output written to mono 24 kHz PCM16 WAV.
+- Two CPU threads by default, to be measured on the actual phone.
+- No network calls during synthesis; first model download requires internet.
 
-- `backend/app.py` — legacy Chatterbox Gradio experiment; not the recommended deployment path.
-- `laras/` — recommended CPU-first stack: authenticated mobile web UI, voice upload/recording, FastAPI wrapper, Docker Compose engine, private Tailscale HTTPS setup, and deployment guide.
-- `backend/audio_utils.py` — validated audio normalization for browser uploads and microphone recordings.
-- `backend/test_audio_utils.py` — unit tests for PCM scaling, stereo conversion, invalid duration, invalid samples, and channel limits.
-- `backend/requirements.txt` — Python dependencies for a CPU-first experiment.
-- `backend/README.md` — Hugging Face Spaces deployment instructions.
-- `docs/ARCHITECTURE.md` — design and acceptance criteria.
-- `.gitignore` — excludes voice samples, model weights, and local artifacts.
+## Honest limitations
 
-## Deploying the backend
+- Physical-device inference is not yet verified.
+- 4 GB RAM fit, peak memory, speed, battery, heat, and speaker similarity are unmeasured.
+- Natural Indonesian synthesis is the initial goal; advanced emotional acting and controllable prosody are not yet implemented.
+- Batch processing, persistent resume/retry, ZIP export, and detailed audio quality checks remain future work.
+- Initial installation requires about 160 MB of model data and extra working storage.
+- Use only your own voice or a voice you have explicit permission to clone.
 
-See [laras/README.md](laras/README.md) for the recommended Oracle Always Free + Tailscale private deployment. The Chatterbox Hugging Face Space workflow is retained only for the legacy experiment. Never make a personal voice-cloning endpoint public without authentication and abuse controls.
+## Source layout
 
-## Current limitations
+- `android/app/src/main/java/ai/ned/voice/` — Android UI, model installer, engine adapter, WAV writer, JNI wrapper.
+- `android/app/src/main/cpp/` — JNI bridge and native build configuration.
+- `android/vendor/PocketTTS.cpp/` — MIT-licensed native inference runtime and its license.
+- `android/scripts/prepare_ned_voice_native.sh` — fetches the pinned ONNX Runtime ARM64 binary and matching headers.
+- `android/ARCHITECTURE.md` — architecture and release acceptance gates.
+- `backend/` and `laras/` — retained legacy server prototypes; they are not used by the native Android inference path.
 
-- The Laras stack has not yet been deployed to a real VM or tested end-to-end with a personal voice recording.
-- The Android phone remains a browser client; inference runs on the remote CPU VM.
-- CPU inference may be too slow or exceed memory limits.
-- Output is WAV only; MP3 export is not implemented.
-- One persistent reference recording is stored in a Docker volume on the private VM; voice-profile management beyond one reference is not implemented.
-- Basic login and private Tailscale access are implemented in source, but production deployment, automated backup/deletion verification, and real-world security testing remain outstanding.
-- The actual application UI is the Gradio interface served by the backend; there is no separate frontend to configure.
+## Build
 
-## Privacy and consent
+CI prepares the pinned ONNX Runtime native dependency and runs the Android NDK/CMake build. Local prerequisites: JDK 17, Android SDK Platform 35, NDK 27.2.12479018, CMake 3.22.1, and Gradle 8.9.
 
-Only clone a voice you own or have explicit permission to use. Do not upload private voice samples to this GitHub repository. Hosting providers may temporarily process uploaded audio; review their privacy and retention policies before testing. Use a private Space and avoid sensitive recordings.
-
-## Development branch
-
-This work is isolated on `feature/ned-voice-ai-bootstrap` inside `junaidi9913/ned-clip-ai`. The NED Clip AI `main` branch has not been changed. A dedicated repository can be created later if the GitHub connection supports repository creation.
-
-
-## Native Android project scaffold (new)
-
-A first native Android project skeleton now exists under `android/`: Gradle project/module configuration, a Java launcher activity, a deliberately disabled Generate button, speech-style definitions, batch-item state model, local-engine interface, and an explicit unavailable-engine provider. ONNX Runtime Android is now included as the runtime foundation, with a diagnostic probe that verifies the native runtime can load; this does not yet load or execute a voice model. A GitHub Actions workflow attempts to assemble a debug APK from this scaffold.
-
-This is **application scaffolding only**, not a working TTS engine. No model is bundled, no Android inference/JNI/ONNX implementation exists, and recording, synthesis, WAV/ZIP export, and actual batch execution are not implemented. The UI intentionally refuses to generate audio until a real engine is integrated. See [android/ARCHITECTURE.md](android/ARCHITECTURE.md).
-
-## Native Android offline target (in progress)
-
-The desired product direction is a native Android APK that performs synthesis locally, with one saved profile based only on the device owner's own voice, sequential batch generation, WAV export, and offline operation after model installation.
-
-This is **not implemented yet**. The current `laras/` folder is a remote Docker/server web app and requires a host. It must not be described as an offline Android application.
-
-An engineering assessment is maintained at [android/PORTING_ASSESSMENT.md](android/PORTING_ASSESSMENT.md). An existing community Pocket TTS Android engine demonstrates Kotlin/JNI + ONNX offline inference and reference-WAV import, but its documented model packs cover English, German, Italian, Portuguese and Spanish—not Indonesian. It is only a technical reference until Indonesian model compatibility is demonstrated.
-
-No APK is ready to install. The next gate is a proof-of-concept that synthesizes Indonesian text using the user's own reference WAV on an ARM64 Android device, then measures memory and batch stability on the target 4-GB phone.
+Do not merge the feature branch into `main` until the physical-device voice-cloning and offline acceptance tests pass.
