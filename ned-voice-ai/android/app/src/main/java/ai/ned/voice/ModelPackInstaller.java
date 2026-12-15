@@ -62,10 +62,11 @@ public final class ModelPackInstaller {
         for (Entry entry : FILES) total += entry.size;
         long completed = 0;
         try {
-            for (Entry entry : FILES) {
+            for (int fileIndex = 0; fileIndex < FILES.length; fileIndex++) {
+                Entry entry = FILES[fileIndex];
                 checkCancelled(cancelled);
                 File target = new File(staging, entry.name);
-                downloadAndVerify(entry, target, cancelled, listener, completed, total);
+                downloadAndVerify(entry, target, cancelled, listener, fileIndex, completed, total);
                 completed += entry.size;
             }
 
@@ -94,7 +95,7 @@ public final class ModelPackInstaller {
     }
 
     private static void downloadAndVerify(Entry entry, File target, AtomicBoolean cancelled,
-                                          ProgressListener listener, long completed,
+                                          ProgressListener listener, int completedFiles, long completed,
                                           long total) throws Exception {
         File part = new File(target.getParentFile(), entry.name + ".part");
         HttpURLConnection connection = null;
@@ -117,7 +118,7 @@ public final class ModelPackInstaller {
                     written += read;
                     if (written > entry.size) throw new IOException("Ukuran berkas melebihi manifes: " + entry.name);
                     output.write(buffer, 0, read);
-                    if (listener != null) listener.onProgress(entry.name, (int) (completed == 0 ? 0 : 1), FILES.length,
+                    if (listener != null) listener.onProgress(entry.name, completedFiles, FILES.length,
                             completed + written, total);
                 }
                 output.getFD().sync();
