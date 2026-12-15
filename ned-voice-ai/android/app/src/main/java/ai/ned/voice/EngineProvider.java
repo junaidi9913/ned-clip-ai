@@ -1,10 +1,17 @@
 package ai.ned.voice;
 
-/** Deliberately unavailable until an Indonesian on-device model passes Android proof-of-concept. */
+import java.io.File;
+
+/** Creates the native adapter; a verified Indonesian model pack is still required. */
 public final class EngineProvider {
     private EngineProvider() {}
-    public static VoiceEngine create() { return null; }
+
+    public static VoiceEngine create(File appFilesDirectory) {
+        if (appFilesDirectory == null) throw new IllegalArgumentException("App files directory is required");
+        return new PocketTtsNativeEngine(appFilesDirectory);
+    }
+
     public static String unavailableReason() {
-        return "Belum ada engine voice-cloning Indonesia yang terverifikasi berjalan offline di Android ARM64.";
+        return "Mesin native sudah disiapkan, tetapi voice cloning belum dapat dijalankan sampai paket model ONNX Indonesia yang cocok dipasang dan diuji.";
     }
 }
