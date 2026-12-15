@@ -12,7 +12,7 @@ The Android phone is the client only: record/upload your own 10–15 second voic
 - Indonesian ONNX model bundle: approximately 160 MB; the download script verifies SHA-256 hashes.
 - Reference recording: 10–15 seconds recommended; the app stores a normalized WAV in a persistent Docker volume.
 - Output: WAV, 24 kHz mono.
-- Quick mode uses one take. Quality mode uses three takes and is slower.
+- Quick mode uses one take. Quality mode uses three takes for short requests; for long text split into sentences, the engine uses one take per sentence to keep CPU time manageable.
 - Long text is chunked by the engine. The model still has known Indonesian consonant-cluster pronunciation weaknesses; test your own scripts before publishing.
 - The upstream project's reported memory peak is around 1.6 GB on a 2-vCPU / 3.7-GB CPU VM. This is an upstream benchmark, not a benchmark of this deployment.
 
