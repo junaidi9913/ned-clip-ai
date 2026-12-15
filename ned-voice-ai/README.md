@@ -4,7 +4,7 @@ Personal Indonesian voice-cloning and narration studio, designed for use from an
 
 ## Current status
 
-**Phase 1 — source implementation created; deployment and real inference are not yet verified.** The Gradio backend is implemented, but it has not yet been run against the full model or a hosted Space. Do not treat it as production-ready.
+**Source implementation is in place; deployment and real inference are not yet verified.** The Gradio backend is implemented, but it has not yet been run against the full model or a hosted Space. Do not treat it as production-ready.
 
 ## Device and cost design
 
@@ -25,13 +25,12 @@ The upstream Chatterbox codebase is now archived/retired, so dependency and secu
 - `backend/app.py` — Gradio UI, upload validation, consent gate, lazy model loading, voice-cloning generation, WAV output.
 - `backend/requirements.txt` — Python dependencies for a CPU-first experiment.
 - `backend/README.md` — Hugging Face Spaces deployment instructions.
-- `web/index.html` — lightweight Android visual prototype; it is not connected to inference.
 - `docs/ARCHITECTURE.md` — design and acceptance criteria.
 - `.gitignore` — excludes voice samples, model weights, and local artifacts.
 
 ## Deploying the backend
 
-See [backend/README.md](backend/README.md). Create a **private** Gradio Space if the host offers that option, select free CPU Basic only, and upload the contents of the backend folder to the Space root. Never make a personal voice-cloning endpoint public without authentication and abuse controls.
+See [backend/README.md](backend/README.md). The GitHub deployment workflow can create a **private** Gradio Space automatically (if permitted by the account) and upload the backend. It uses no paid hardware. Never make a personal voice-cloning endpoint public without authentication and abuse controls.
 
 ## Current limitations
 
@@ -41,7 +40,7 @@ See [backend/README.md](backend/README.md). Create a **private** Gradio Space if
 - Output is WAV only; MP3 export is not implemented.
 - Persistent voice profiles are not implemented; no user recording should be committed to GitHub.
 - App authentication, automatic deletion verification, and production abuse controls are not yet implemented.
-- The frontend prototype in `web/` is a separate mockup; the Gradio backend currently provides the actual planned UI.
+- The actual application UI is the Gradio interface served by the backend; there is no separate frontend to configure.
 
 ## Privacy and consent
 
