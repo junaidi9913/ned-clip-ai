@@ -26,6 +26,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /** Native offline voice studio. Model install and synthesis run off the UI thread. */
 public final class MainActivity extends Activity {
     private static final int REQUEST_VOICE = 4102;
+    private static final int REQUEST_EXPORT = 4103;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final AtomicBoolean installCancelled = new AtomicBoolean(false);
 
@@ -37,6 +38,7 @@ public final class MainActivity extends Activity {
     private Button generateButton;
     private Button cancelButton;
     private Button playButton;
+    private Button exportButton;
     private ProgressBar progress;
     private PocketTtsNativeEngine engine;
     private File voiceReference;
@@ -157,6 +159,10 @@ public final class MainActivity extends Activity {
         playButton.setEnabled(false);
         playButton.setOnClickListener(v -> playLastOutput());
         root.addView(playButton);
+        exportButton = button("Simpan WAV ke perangkat");
+        exportButton.setEnabled(false);
+        exportButton.setOnClickListener(v -> exportLastOutput());
+        root.addView(exportButton);
         gap(root, 14);
 
         TextView note = label(
@@ -237,6 +243,11 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_EXPORT && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            Uri destination = data.getData();
+            worker.execute(() -> copyOutputTo(destination));
+            return;
+        }
         if (requestCode != REQUEST_VOICE || resultCode != RESULT_OK || data == null) return;
         Uri uri = data.getData();
         if (uri == null) return;
@@ -292,6 +303,7 @@ public final class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     lastOutput = output;
                     playButton.setEnabled(true);
+                    exportButton.setEnabled(true);
                     setBusy(false, "Berhasil membuat WAV: " + output.getName());
                     Toast.makeText(this, "Audio tersimpan di folder privat aplikasi.", Toast.LENGTH_LONG).show();
                 });
@@ -299,6 +311,29 @@ public final class MainActivity extends Activity {
                 runOnUiThread(() -> setBusy(false, "Sintesis gagal: " + safeMessage(error)));
             }
         });
+    }
+
+    private void exportLastOutput() {
+        if (lastOutput == null || !lastOutput.isFile()) return;
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("audio/wav");
+        intent.putExtra(Intent.EXTRA_TITLE, lastOutput.getName());
+        startActivityForResult(intent, REQUEST_EXPORT);
+    }
+
+    private void copyOutputTo(Uri destination) {
+        try (InputStream in = new java.io.FileInputStream(lastOutput);
+             java.io.OutputStream out = getContentResolver().openOutputStream(destination, "w")) {
+            if (out == null) throw new IllegalStateException("Lokasi penyimpanan tidak dapat dibuka.");
+            byte[] buffer = new byte[64 * 1024];
+            int count;
+            while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+            out.flush();
+            runOnUiThread(() -> Toast.makeText(this, "WAV berhasil disimpan ke perangkat.", Toast.LENGTH_LONG).show());
+        } catch (Throwable error) {
+            runOnUiThread(() -> Toast.makeText(this, "Ekspor gagal: " + safeMessage(error), Toast.LENGTH_LONG).show());
+        }
     }
 
     private void playLastOutput() {
@@ -331,6 +366,7 @@ public final class MainActivity extends Activity {
         voiceButton.setEnabled(!busy);
         generateButton.setEnabled(!busy && modelReady && voiceReference != null);
         cancelButton.setEnabled(busy);
+        if (exportButton != null) exportButton.setEnabled(!busy && lastOutput != null && lastOutput.isFile());
     }
 
     private String safeMessage(Throwable error) {
