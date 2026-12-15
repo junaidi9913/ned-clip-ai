@@ -299,14 +299,17 @@ public final class MainActivity extends Activity {
         setBusy(true, "Mesin sedang menghasilkan suara...");
         worker.execute(() -> {
             try {
-                File output = engine.synthesize(text, voiceReference, SpeechStyle.NATURAL,
-                        new File(getFilesDir(), "outputs"));
+                java.util.List<String> ssmlWarnings = new java.util.ArrayList<>();
+                File output = engine.synthesizeSsml(text, voiceReference,
+                        new File(getFilesDir(), "outputs"), ssmlWarnings::add);
                 runOnUiThread(() -> {
                     lastOutput = output;
                     playButton.setEnabled(true);
                     exportButton.setEnabled(true);
-                    setBusy(false, "Berhasil membuat WAV: " + output.getName());
-                    Toast.makeText(this, "Audio tersimpan di folder privat aplikasi.", Toast.LENGTH_LONG).show();
+                    String message = "Berhasil membuat WAV: " + output.getName();
+                    if (!ssmlWarnings.isEmpty()) message += "\nPeringatan SSML: " + String.join(" | ", ssmlWarnings);
+                    setBusy(false, message);
+                    Toast.makeText(this, ssmlWarnings.isEmpty() ? "Audio tersimpan di folder privat aplikasi." : "Audio dibuat, tetapi beberapa arahan SSML belum didukung model.", Toast.LENGTH_LONG).show();
                 });
             } catch (Throwable error) {
                 runOnUiThread(() -> setBusy(false, "Sintesis gagal: " + safeMessage(error)));
