@@ -1,6 +1,7 @@
 import os
 import tempfile
 import threading
+import time
 from pathlib import Path
 
 import gradio as gr
@@ -15,6 +16,8 @@ CHECKPOINT_FILE = os.getenv("NED_CHECKPOINT_FILE", "t3_cfg.safetensors")
 MAX_TEXT_CHARS = 500
 MAX_AUDIO_BYTES = 15 * 1024 * 1024
 MAX_REFERENCE_SECONDS = 30
+OUTPUT_DIR = Path(tempfile.gettempdir()) / "ned_voice_ai_outputs"
+OUTPUT_RETENTION_SECONDS = 2 * 60 * 60
 
 _model = None
 _model_lock = threading.Lock()
@@ -63,6 +66,18 @@ def validate_reference(audio_path):
     return str(path)
 
 
+def cleanup_old_outputs():
+    """Best-effort cleanup of generated WAVs older than two hours."""
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    cutoff = time.time() - OUTPUT_RETENTION_SECONDS
+    for item in OUTPUT_DIR.glob("ned-voice-ai-*.wav"):
+        try:
+            if item.is_file() and item.stat().st_mtime < cutoff:
+                item.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
 def generate_voice(reference_audio, narration, consent):
     if not consent:
         raise gr.Error("Konfirmasi bahwa suara ini milikmu atau kamu memiliki izin tertulis.")
@@ -80,7 +95,8 @@ def generate_voice(reference_audio, narration, consent):
             audio = wav.detach().cpu().squeeze().numpy()
             if audio.ndim != 1 or audio.size == 0:
                 raise RuntimeError("Model mengembalikan audio kosong atau format yang tidak didukung.")
-            fd, output_path = tempfile.mkstemp(prefix="ned-voice-", suffix=".wav")
+            OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+            fd, output_path = tempfile.mkstemp(prefix="ned-voice-ai-", suffix=".wav", dir=str(OUTPUT_DIR))
             os.close(fd)
             sf.write(output_path, audio, model.sr, subtype="PCM_16")
         return output_path, output_path, "Selesai. Dengarkan hasilnya dan unduh WAV."
