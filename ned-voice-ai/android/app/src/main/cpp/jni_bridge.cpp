@@ -4,7 +4,7 @@
 #include <string>
 
 extern "C" {
-void* ptt_create(const char*, const char*, const char*, const char*, float, int, int, int, int);
+void* ptt_create(const char*, const char*, const char*, const char*, float, float, int, int, int, int);
 double ptt_warmup(void*);
 void ptt_destroy(void*);
 void* ptt_stream_start(void*, const char*, const char*);
@@ -27,7 +27,7 @@ static NedEngine* engine_from(jlong value) {
 extern "C" JNIEXPORT jlong JNICALL
 Java_ai_ned_voice_NativePocketTts_nativeCreate(
         JNIEnv* env, jobject, jstring models, jstring voices, jstring tokenizer,
-        jstring precision, jfloat temperature, jint lsd_steps, jint threads,
+        jstring precision, jfloat temperature, jfloat eos_threshold, jint lsd_steps, jint threads,
         jint sentence_pause_ms, jint max_text_tokens) {
     if (!models || !voices || !tokenizer || !precision) return 0;
     const char* model_path = env->GetStringUTFChars(models, nullptr);
@@ -38,7 +38,7 @@ Java_ai_ned_voice_NativePocketTts_nativeCreate(
 
     auto* engine = new NedEngine();
     engine->tts = ptt_create(model_path, voice_path, tokenizer_path, precision_value,
-                             temperature, lsd_steps, threads, sentence_pause_ms,
+                             temperature, eos_threshold, lsd_steps, threads, sentence_pause_ms,
                              max_text_tokens);
 
     env->ReleaseStringUTFChars(models, model_path);
