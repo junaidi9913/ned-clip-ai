@@ -31,10 +31,22 @@ Java_ai_ned_voice_NativePocketTts_nativeCreate(
         jint sentence_pause_ms, jint max_text_tokens) {
     if (!models || !voices || !tokenizer || !precision) return 0;
     const char* model_path = env->GetStringUTFChars(models, nullptr);
+    if (!model_path) return 0;
     const char* voice_path = env->GetStringUTFChars(voices, nullptr);
+    if (!voice_path) { env->ReleaseStringUTFChars(models, model_path); return 0; }
     const char* tokenizer_path = env->GetStringUTFChars(tokenizer, nullptr);
+    if (!tokenizer_path) {
+        env->ReleaseStringUTFChars(voices, voice_path);
+        env->ReleaseStringUTFChars(models, model_path);
+        return 0;
+    }
     const char* precision_value = env->GetStringUTFChars(precision, nullptr);
-    if (!model_path || !voice_path || !tokenizer_path || !precision_value) return 0;
+    if (!precision_value) {
+        env->ReleaseStringUTFChars(tokenizer, tokenizer_path);
+        env->ReleaseStringUTFChars(voices, voice_path);
+        env->ReleaseStringUTFChars(models, model_path);
+        return 0;
+    }
 
     auto* engine = new NedEngine();
     engine->tts = ptt_create(model_path, voice_path, tokenizer_path, precision_value,
@@ -71,18 +83,25 @@ Java_ai_ned_voice_NativePocketTts_nativeSynthesize(
 
     engine->active_stream.store(stream);
     jclass sink_class = env->GetObjectClass(sink);
-    jmethodID on_audio = env->GetMethodID(sink_class, "onAudio", "([F)Z");
-    bool success = on_audio != nullptr;
+    jmethodID on_audio = sink_class ? env->GetMethodID(sink_class, "onAudio", "([F)Z") : nullptr;
+    bool success = on_audio != nullptr && !env->ExceptionCheck();
     while (success) {
         float* samples = nullptr;
         int count = 0;
         const int state = ptt_stream_read(stream, &samples, &count);
         if (state == 0) break;
         if (state < 0) { success = false; break; }
+        if (count <= 0) { ptt_free_audio(samples); success = false; break; }
         jfloatArray chunk = env->NewFloatArray(count);
         if (!chunk) { ptt_free_audio(samples); success = false; break; }
         env->SetFloatArrayRegion(chunk, 0, count, samples);
         ptt_free_audio(samples);
+        if (env->ExceptionCheck()) {
+            env->DeleteLocalRef(chunk);
+            env->ExceptionClear();
+            success = false;
+            break;
+        }
         const jboolean accepted = env->CallBooleanMethod(sink, on_audio, chunk);
         env->DeleteLocalRef(chunk);
         if (env->ExceptionCheck()) { env->ExceptionClear(); success = false; break; }
@@ -90,6 +109,7 @@ Java_ai_ned_voice_NativePocketTts_nativeSynthesize(
     }
     engine->active_stream.store(nullptr);
     ptt_stream_end(stream);
+    if (sink_class) env->DeleteLocalRef(sink_class);
     return success ? JNI_TRUE : JNI_FALSE;
 }
 
