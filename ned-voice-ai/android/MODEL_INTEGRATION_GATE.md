@@ -53,3 +53,22 @@ Do not infer compatibility merely because both projects use Pocket TTS.
 - Peak memory, latency, temperature and battery use are recorded.
 
 Until all gates pass, `EngineProvider.create()` must remain unavailable and Generate must remain disabled.
+
+
+## Upstream compatibility findings (2026-12-15)
+
+- Laras documents an Indonesian-first pipeline over Pocket TTS, including number normalization, sentence chunking, reference trimming and multi-take selection. Its published executable/container targets Linux; a Linux ARM64 build is not proof of Android/Bionic compatibility.
+- The Indonesian model card recommends the 6-layer student (about 438 MB weights). Reported upstream CPU speed, WER and speaker-similarity metrics are not benchmarks for this app or the user's device.
+- The community Pocket TTS Android engine demonstrates a JNI/ONNX Android implementation, but its documented language packs are English, German, Italian, Portuguese and Spanish. It is not an Indonesian-ready drop-in.
+- ONNX Runtime's Android package supports Java/C/C++ inference, but the runtime library alone does not implement tokenizer, voice conditioning, text normalization, decoder state management or WAV generation.
+
+## Porting sequence
+
+1. Pin upstream source/model revisions and record SHA-256 checksums and separate code/model license obligations.
+2. Inspect all Indonesian ONNX graph names, types, ranks, dynamic shapes, opsets, custom operators, tokenizer, reference conditioning, decoder state/cache and PCM post-processing.
+3. Implement a minimal ARM64 Android proof of concept using Android-compatible ONNX Runtime native libraries and JNI/C++ or an Android-targeted Rust build. Never reuse the Linux binary.
+4. Load each graph, log metadata, synthesize a fixed sentence from a permitted test reference, and validate finite/non-silent PCM, sample rate and duration.
+5. Measure real peak memory, cold start, synthesis real-time factor, heat and battery on a physical 4 GB ARM64 phone. Model file size is not RAM usage.
+6. Only after the proof passes, build private reference import/recording, sequential background batch processing, cancel/resume, WAV/ZIP export and UI enablement.
+
+Initial model download needs internet and storage; inference is intended to work offline afterward. No hosted inference or per-generation API is part of the target architecture. Keep this work on the feature branch and do not merge into main before all gates pass.
