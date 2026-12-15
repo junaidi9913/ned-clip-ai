@@ -71,7 +71,23 @@ async def home(_user: str = Depends(require_login)):
 @app.get("/api/status")
 async def status(_user: str = Depends(require_login)):
     VOICE_DIR.mkdir(parents=True, exist_ok=True)
-    return {"ok": True, "voice_ready": VOICE_PATH.is_file()}
+    engine_ready = False
+    engine_version = None
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(8.0, connect=3.0)) as client:
+            response = await client.get(f"{LARAS_URL}/health")
+        if response.status_code == 200:
+            health = response.json()
+            engine_ready = health.get("ok") is True
+            engine_version = health.get("version")
+    except (httpx.HTTPError, ValueError):
+        pass
+    return {
+        "ok": True,
+        "voice_ready": VOICE_PATH.is_file(),
+        "engine_ready": engine_ready,
+        "engine_version": engine_version,
+    }
 
 
 @app.post("/api/reference")
