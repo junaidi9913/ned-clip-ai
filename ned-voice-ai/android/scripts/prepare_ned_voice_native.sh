@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Fetch the pinned ARM64 ONNX Runtime binary and its matching headers.
+# The binary is generated/downloaded during build and is never committed.
+ANDROID_PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+VERSION="1.20.0"
+AAR_SHA256="07a8f71ef890afed8c6087a56220e6d558a492804276ee2dd7cb7f6262242027"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+mkdir -p "$ANDROID_PROJECT_ROOT/app/src/main/jniLibs/arm64-v8a"
+mkdir -p "$ANDROID_PROJECT_ROOT/app/src/main/third_party"
+curl --fail --location --retry 4 --retry-all-errors --retry-delay 3 \
+  "https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/$VERSION/onnxruntime-android-$VERSION.aar" \
+  -o "$TMP/ort.aar"
+echo "$AAR_SHA256  $TMP/ort.aar" | sha256sum --check --status
+
+unzip -p "$TMP/ort.aar" jni/arm64-v8a/libonnxruntime.so \
+  > "$ANDROID_PROJECT_ROOT/app/src/main/jniLibs/arm64-v8a/libonnxruntime.so"
+unzip -q "$TMP/ort.aar" 'headers/*.h' -d "$TMP"
+HEADER_DIR="$ANDROID_PROJECT_ROOT/app/src/main/third_party/onnxruntime/include/onnxruntime/core/session"
+rm -rf "$ANDROID_PROJECT_ROOT/app/src/main/third_party/onnxruntime"
+mkdir -p "$HEADER_DIR"
+cp "$TMP"/headers/*.h "$HEADER_DIR/"
+echo "Pinned ONNX Runtime $VERSION ARM64 library and headers prepared."
