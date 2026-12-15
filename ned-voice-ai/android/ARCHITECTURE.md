@@ -13,7 +13,8 @@ A private Indonesian voice-cloning studio running inference locally on ARM64 And
 - Model installation: downloads the Indonesian ONNX bundle over HTTPS into private app storage and verifies SHA-256 for every file before activation.
 - Synthesis adapter: validates model files, opens native sessions, warms up, streams float PCM chunks through JNI, and writes mono 24 kHz PCM16 WAV.
 - Voice import: Android document picker copies a selected audio file into app-private storage.
-- UI: explicit model installation, progress/cancel, voice import, text input, synthesis, and playback of the last generated WAV.
+- UI: explicit model installation, progress/cancel, voice import, plain-text or SSML input, synthesis, and playback of the last generated WAV.
+- SSML parser: secure XML parsing with DOCTYPE/external entities disabled; plain text remains supported. `<break>` creates actual PCM silence in the WAV, and `<sub alias>` substitutes spoken text.
 - Model attribution: installer writes CC BY 4.0 attribution metadata into the installed model directory.
 
 ## Model pack
@@ -43,7 +44,9 @@ The upstream bundle is approximately 164 MB. The installer pins expected byte si
 - The ONNX bundle has not yet been loaded by this app on a physical phone.
 - No real Indonesian voice-cloning inference has yet been proven on the user's OPPO Android 16 / 4 GB device.
 - Voice quality, speaker similarity, latency, thermal behavior, and peak memory remain unmeasured on the target device.
-- The current style enum is not an emotion/acting control. Semantic emotion, pitch shaping, batch queue, resume, and ZIP export are not implemented yet.
+- SSML `break` and `sub alias` are implemented in source; parser unit tests cover pauses, alias replacement, unsupported controls, duration bounds, plain text, and XXE rejection.
+- `prosody`, `emphasis`, `say-as`, and `phoneme` are parsed without dropping their text but are not acoustically realized by this model; the app reports warnings. Do not interpret them as working emotional acting controls.
+- Semantic emotion, reliable pitch shaping, batch queue, resume, and ZIP export are not implemented yet.
 - The first model install needs internet and roughly 160 MB of data/storage. Inference is designed to work offline afterward.
 - The user's personal voice sample must remain private; use only a voice with explicit permission.
 
@@ -53,7 +56,7 @@ Requires JDK 17, Android SDK Platform 35, Android NDK 27.2.12479018, CMake 3.22.
 
 ## Acceptance gates before release
 
-1. CI builds the APK with native ARM64 library.
+1. JVM SSML parser tests pass and CI builds the APK with native ARM64 library.
 2. Install on a physical ARM64 Android phone and load all model graphs successfully.
 3. Synthesize a known Indonesian test utterance from a permitted test voice; validate non-silent PCM, duration, 24 kHz sample rate, and intelligibility.
 4. Import the user's own reference only after the test voice succeeds; verify similarity and consent.
