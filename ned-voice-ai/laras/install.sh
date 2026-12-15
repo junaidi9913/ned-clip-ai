@@ -9,7 +9,7 @@ if ! command -v docker >/dev/null 2>&1; then
   echo "Panduan resmi: https://docs.docker.com/engine/install/ubuntu/"
   exit 1
 fi
-if ! docker compose version >/dev/null 2>&1; then
+if ! sudo docker compose version >/dev/null 2>&1; then
   echo "Docker Compose Plugin belum tersedia. Pasang docker-compose-plugin."
   exit 1
 fi
