@@ -27,7 +27,7 @@ The implementation in `backend/app.py` follows this documented loading and gener
 
 ## Zero-cost hosting reality
 
-Hugging Face Spaces free CPU hardware may sleep when idle and does not provide a guaranteed free GPU. The model and its dependencies are large. A free CPU instance may fail during dependency installation, model download, loading, or generation. Treat successful app build as separate from successful inference. Never enable paid hardware automatically.
+Hugging Face currently documents that Gradio/Docker Spaces on CPU Basic require an eligible PRO subscription for individuals or an organization plan; compute grants may be another route. Do not assume a free account can deploy this server. The model and dependencies are large. Even when compute access exists, a successful build is separate from successful inference. Never enable paid hardware automatically.
 
 Google Colab is not treated as a persistent web server. Free resources are temporary and availability is dynamic.
 
