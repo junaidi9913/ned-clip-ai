@@ -11,7 +11,8 @@ The Android project now contains:
 - An Indonesian ONNX model installer with SHA-256 verification.
 - Private audio-reference import.
 - A native synthesis adapter that streams model output into PCM16 WAV.
-- A UI flow for model installation, reference import, generation, and playback.
+- A UI flow for model installation, reference import, plain-text/SSML generation, and playback.
+- An initial SSML speech-direction layer: `<break>` inserts real silence into the output WAV and `<sub alias>` substitutes pronunciation text. Unsupported acoustic controls are surfaced as warnings.
 
 **Important:** this is source-code integration, not proof that voice cloning works on the target phone yet. The latest native build must pass CI, then the model graphs must load and synthesize real Indonesian speech on a physical Android ARM64 device. No user voice has been uploaded or used in testing. Do not treat this app as production-ready yet.
 
@@ -35,7 +36,8 @@ Model weights are licensed CC BY 4.0 and require attribution. The installer writ
 
 - Physical-device inference is not yet verified.
 - 4 GB RAM fit, peak memory, speed, battery, heat, and speaker similarity are unmeasured.
-- Natural Indonesian synthesis is the initial goal; advanced emotional acting and controllable prosody are not yet implemented.
+- SSML `prosody`, `emphasis`, `say-as`, and `phoneme` are not acoustically implemented by the current PocketTTS model; they are preserved as text and reported as warnings. The parser does not pretend these tags change vocal performance.
+- The parser and silence renderer are source-integrated but still require Android CI and physical-device validation.
 - Batch processing, persistent resume/retry, ZIP export, and detailed audio quality checks remain future work.
 - Initial installation requires about 160 MB of model data and extra working storage.
 - Use only your own voice or a voice you have explicit permission to clone.
