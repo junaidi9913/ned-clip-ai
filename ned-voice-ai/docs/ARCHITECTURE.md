@@ -1,62 +1,58 @@
 # NED Voice AI — Architecture
 
-## Architecture
+## Runtime flow
 
 ```text
 Android browser (4 GB RAM)
-  ├─ upload personal reference audio
-  ├─ submit Indonesian narration text
-  ├─ preview generated audio
-  └─ download WAV / MP3
-          |
-          | HTTPS (authenticated endpoint; not implemented yet)
-          v
-Inference service (free tier only, when available)
-  ├─ validates audio and text limits
-  ├─ loads Indonesian voice-cloning model
-  ├─ performs inference
-  └─ returns generated audio
+  -> Gradio mobile web interface
+  -> upload user's authorized voice reference + Indonesian text
+  -> validation and explicit consent check
+  -> CPU inference host (free tier only, if capable)
+  -> Chatterbox Indonesian model
+  -> generated WAV preview and download
 ```
 
-GitHub stores source code only. It is not an inference server and does not provide free GPU compute.
+GitHub stores source code; it is not an inference server and does not provide free GPU compute.
 
-## Candidate inference engine
+## Model integration
 
-The community Chatterbox Indonesian project is the first candidate because it explicitly targets Indonesian TTS and zero-shot cloning. Its README reports a roughly 5.3 GB checkpoint and desktop-oriented dependencies. This makes a 4 GB Android device unsuitable for local inference and makes free CPU hosting uncertain.
+The model card for `grandhigh/Chatterbox-TTS-Indonesian` documents:
+- Python 3.11+;
+- loading the Chatterbox TTS pipeline;
+- downloading `t3_cfg.safetensors` and loading it into `model.t3`;
+- voice cloning by passing `audio_prompt_path` to `model.generate()`;
+- Apache-2.0 license for the fine-tuned model.
 
-Before integration, verify:
-- exact model source and license;
-- model/runtime dependency compatibility;
-- peak RAM use on CPU;
-- Indonesian pronunciation and speaker similarity;
-- cold-start and generation latency;
-- whether the selected free host permits the intended workload.
+The implementation in `backend/app.py` follows this documented loading and generation flow, selecting CPU rather than CUDA. That CPU path has not yet been validated on the target host.
 
-Do not assume Google Colab can be used as a permanent web-serving backend. Its free resources are dynamic, and its terms restrict hosting web services and deepfake-related activity on managed runtimes.
+## Zero-cost hosting reality
 
-## Hosting decision
+Hugging Face Spaces free CPU hardware may sleep when idle and does not provide a guaranteed free GPU. The model and its dependencies are large. A free CPU instance may fail during dependency installation, model download, loading, or generation. Treat successful app build as separate from successful inference. Never enable paid hardware automatically.
 
-Preferred first experiment: a free CPU runtime that explicitly permits an interactive Gradio app and provides enough memory for the model. Hugging Face Spaces documents free CPU Basic hardware, but it sleeps when idle and has no GPU by default. A 5.3 GB model may still be too slow or memory-intensive on CPU. If the experiment fails, stop and report the result; do not enable paid hardware.
+Google Colab is not treated as a persistent web server. Free resources are temporary and availability is dynamic.
 
-## Security
+## Security and privacy
 
-- Accept only audio the user owns or is authorized to clone.
-- Limit upload size and duration.
-- Validate MIME type and decode audio server-side.
-- Do not expose model or host tokens in frontend code.
-- Keep reference recordings and output files out of Git.
-- Use private storage or temporary files with automatic cleanup.
-- Add authentication before any public deployment.
-- Do not expose an unauthenticated endpoint that can be abused to generate synthetic speech.
+- Require the user to affirm ownership or authorization for the reference voice.
+- Validate file existence, size, duration, channels, and non-empty text.
+- Limit text length and serialize generation to reduce CPU/RAM spikes.
+- Do not put tokens or credentials in frontend code or Git.
+- Do not commit voice recordings, generated audio, or model weights.
+- Prefer a private hosted Space. A public unauthenticated cloning endpoint is not production-safe.
+- Host-side temporary-file retention and deletion must be reviewed and tested before production use.
+- Add authentication, rate limiting, and verified cleanup before public deployment.
 
 ## Acceptance criteria
 
-- [ ] Mobile interface works on Android browser.
-- [ ] Upload accepts a supported audio file and shows its metadata.
-- [ ] Text input validates length and rejects empty content.
-- [ ] Backend model loads successfully on a zero-cost host.
-- [ ] A user's own reference voice produces intelligible Indonesian speech.
-- [ ] Generated audio can be previewed and downloaded.
-- [ ] Errors are shown clearly; no fake/simulated successful output.
-- [ ] Uploaded audio and generated files are deleted according to the privacy policy.
-- [ ] No paid API, subscription, or paid compute is required for the tested workflow.
+- [x] Mobile-first Gradio interface source created.
+- [x] Reference upload and text length validation implemented.
+- [x] Consent checkbox required before generation.
+- [x] Lazy model loading and CPU selection implemented.
+- [x] WAV output and preview wired in source.
+- [ ] Python dependencies install successfully on selected free host.
+- [ ] Model checkpoint loads successfully within free host memory.
+- [ ] Voice cloning produces intelligible Indonesian speech from user's own reference.
+- [ ] End-to-end generation latency is usable.
+- [ ] Upload/output temporary-file cleanup is verified.
+- [ ] Private hosting/authentication and rate limits are configured.
+- [ ] MP3 export and persistent user-managed profiles (optional future work).
