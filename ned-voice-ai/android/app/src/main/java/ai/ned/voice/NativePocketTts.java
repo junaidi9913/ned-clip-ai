@@ -12,7 +12,7 @@ final class NativePocketTts implements AutoCloseable {
                              String precision, float temperature, float eosThreshold, int lsdSteps,
                              int threads, int sentencePauseMs, int maxTextTokens) {
         if (handle != 0) throw new IllegalStateException("Native engine already loaded");
-        handle = nativeCreate(models, voices, tokenizer, precision, temperature,
+        handle = nativeCreate(models, voices, tokenizer, precision, temperature, eosThreshold,
                 lsdSteps, threads, sentencePauseMs, maxTextTokens);
         if (handle == 0) throw new IllegalStateException("Native Pocket TTS failed to load model sessions");
     }
