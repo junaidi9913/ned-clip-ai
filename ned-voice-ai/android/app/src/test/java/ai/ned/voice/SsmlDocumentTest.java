@@ -39,6 +39,18 @@ public class SsmlDocumentTest {
         }
     }
 
+    @Test public void rejectsExcessiveSegmentCount() throws Exception {
+        StringBuilder ssml = new StringBuilder("<speak>");
+        for (int i = 0; i < 2049; i++) ssml.append("<break time=\"1ms\"/>");
+        ssml.append("</speak>");
+        try {
+            SsmlDocument.parse(ssml.toString());
+            fail("Excessive segment count must be rejected");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("2048"));
+        }
+    }
+
     @Test public void breakDurationIsBounded() throws Exception {
         SsmlDocument parsed = SsmlDocument.parse("<speak>A<break time=\"99s\"/>B</speak>");
         assertEquals(5000, parsed.segments.get(1).pauseAfterMs);
