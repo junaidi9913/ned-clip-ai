@@ -56,7 +56,7 @@ This work is isolated on `feature/ned-voice-ai-bootstrap` inside `junaidi9913/ne
 
 ## Native Android project scaffold (new)
 
-A first native Android project skeleton now exists under `android/`: Gradle project/module configuration, a Java launcher activity, a deliberately disabled Generate button, speech-style definitions, batch-item state model, local-engine interface, and an explicit unavailable-engine provider. A GitHub Actions workflow attempts to assemble a debug APK from this scaffold.
+A first native Android project skeleton now exists under `android/`: Gradle project/module configuration, a Java launcher activity, a deliberately disabled Generate button, speech-style definitions, batch-item state model, local-engine interface, and an explicit unavailable-engine provider. ONNX Runtime Android is now included as the runtime foundation, with a diagnostic probe that verifies the native runtime can load; this does not yet load or execute a voice model. A GitHub Actions workflow attempts to assemble a debug APK from this scaffold.
 
 This is **application scaffolding only**, not a working TTS engine. No model is bundled, no Android inference/JNI/ONNX implementation exists, and recording, synthesis, WAV/ZIP export, and actual batch execution are not implemented. The UI intentionally refuses to generate audio until a real engine is integrated. See [android/ARCHITECTURE.md](android/ARCHITECTURE.md).
 
