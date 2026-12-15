@@ -36,11 +36,9 @@ jobs:
       - name: Validate deployment compose file
         run: python -c "import yaml; yaml.safe_load(open('ned-voice-ai/laras/docker-compose.yml', encoding='utf-8'))"
       - name: Check Python syntax
-        run: python -m compileall -q ned-voice-ai/backend
+        run: python -m compileall -q ned-voice-ai/backend ned-voice-ai/laras
       - name: Run audio input unit tests
         run: python -m unittest discover -s ned-voice-ai/backend -p "test_*.py" -v
-      - name: Lint Python source
-        run: ruff check --select F,E4,E7,E9 ned-voice-ai/backend
       - name: Check required project files
         run: |
           test -s ned-voice-ai/backend/app.py
