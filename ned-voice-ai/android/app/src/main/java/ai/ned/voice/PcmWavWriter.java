@@ -25,13 +25,21 @@ final class PcmWavWriter implements Closeable {
     synchronized boolean write(float[] pcm) {
         if (closed || pcm == null) return false;
         try {
+            // Batch PCM writes instead of issuing two RandomAccessFile writes per sample.
+            byte[] buffer = new byte[8192];
+            int offset = 0;
             for (float value : pcm) {
                 float safe = Float.isFinite(value) ? Math.max(-1f, Math.min(1f, value)) : 0f;
                 int sample = Math.round(safe * (safe < 0 ? 32768f : 32767f));
-                file.write(sample & 0xff);
-                file.write((sample >>> 8) & 0xff);
+                buffer[offset++] = (byte) (sample & 0xff);
+                buffer[offset++] = (byte) ((sample >>> 8) & 0xff);
                 samples++;
+                if (offset == buffer.length) {
+                    file.write(buffer, 0, offset);
+                    offset = 0;
+                }
             }
+            if (offset > 0) file.write(buffer, 0, offset);
             return true;
         } catch (IOException error) {
             return false;
