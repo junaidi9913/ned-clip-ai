@@ -39,6 +39,7 @@ android {
     }
 }
 
-dependencies {\n    testImplementation 'junit:junit:4.13.2'
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
     // ONNX Runtime is linked natively from the pinned Android ARM64 library.
 }
