@@ -12,7 +12,7 @@ public final class OnnxRuntimeProbe {
     public static Result run() {
         try {
             OrtEnvironment environment = OrtEnvironment.getEnvironment();
-            String version = OrtEnvironment.getVersion();
+            String version = environment.getVersion();
             environment.close();
             return new Result(true, "ONNX Runtime " + version + " berhasil dimuat. Model suara belum diuji.");
         } catch (Throwable error) {
