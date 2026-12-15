@@ -386,8 +386,14 @@ public final class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         if (player != null) { player.release(); player = null; }
-        if (engine != null) engine.close();
-        worker.shutdownNow();
+        installCancelled.set(true);
+        if (engine != null) {
+            // Stop native inference now, but destroy the JNI handle only after the
+            // current worker task has returned; closing it concurrently can crash JNI.
+            engine.cancel();
+            worker.execute(engine::close);
+        }
+        worker.shutdown();
         super.onDestroy();
     }
 }
