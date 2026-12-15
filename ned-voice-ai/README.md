@@ -10,8 +10,8 @@ Personal Indonesian voice-cloning and narration studio, designed for use from an
 
 - Android phone (4 GB RAM): browser interface only.
 - GitHub: source code and version history only; it does not run the AI model.
-- Hugging Face Spaces: proposed free CPU host, if its current limits can run the model.
-- No paid API and no paid compute are configured.
+- Hugging Face Spaces: optional host only if the account has eligible Gradio compute (for example, an applicable PRO plan or compute grant). CPU Basic Gradio Spaces are not generally free to create/run for accounts without that eligibility.
+- No paid API or paid hardware is configured by this project. Hosting eligibility is a separate account requirement.
 - Free CPU capacity, cold-start time, and uptime are not guaranteed. If the free host cannot load or run the model, the application must report that honestly rather than silently using a paid service.
 
 ## Model
@@ -32,7 +32,7 @@ The upstream Chatterbox codebase is now archived/retired, so dependency and secu
 
 ## Deploying the backend
 
-See [backend/README.md](backend/README.md). The GitHub deployment workflow can create a **private** Gradio Space automatically (if permitted by the account) and upload the backend. It uses no paid hardware. Never make a personal voice-cloning endpoint public without authentication and abuse controls.
+See [backend/README.md](backend/README.md). The GitHub deployment workflow can create a **private** Gradio Space and upload the backend, but Hugging Face currently requires eligible compute access for Gradio Spaces; do not assume CPU Basic is available on a free account. Never make a personal voice-cloning endpoint public without authentication and abuse controls.
 
 ## Current limitations
 
