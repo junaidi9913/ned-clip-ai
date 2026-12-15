@@ -17,12 +17,12 @@ This is the Gradio backend for NED Voice AI. It uses the Indonesian Chatterbox f
 ## Deploy to a free CPU Space
 
 1. Create a Hugging Face account.
-2. Create a new **Gradio Space**. Select free CPU Basic hardware; do not select paid hardware.
+2. Create a new **private Gradio Space** if private Spaces are available on your account. Select free CPU Basic hardware; do not select paid hardware. Do not deploy a personal voice-cloning endpoint publicly without authentication and abuse controls.
 3. Upload the contents of this folder (`app.py`, `requirements.txt`, and this README) to the Space root.
 4. Wait for dependency installation and model loading. The first startup downloads model weights and can take a long time.
 5. Open the Space URL on Android.
 
-Free CPU hardware is not guaranteed to have enough RAM or compute for this model. If it runs out of memory or times out, the app will report a failure. Do not upgrade to paid hardware unless you independently choose to.
+If you cannot create a private Space on the free tier, stop here rather than publishing your personal voice-cloning endpoint. Free CPU hardware is not guaranteed to have enough RAM or compute for this model. If it runs out of memory or times out, the app will report a failure. Do not upgrade to paid hardware unless you independently choose to.
 
 ## Local run (for developers)
 
