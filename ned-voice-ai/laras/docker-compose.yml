@@ -3,7 +3,7 @@ services:
     image: python:3.12-slim
     restart: "no"
     volumes:
-      - laras-models:/data/models
+      - ned-voice-data:/data
     command:
       - /bin/sh
       - -ec
@@ -39,7 +39,6 @@ services:
       QUEUE_WAIT: "120"
       REQUEST_TIMEOUT: "600"
     volumes:
-      - laras-models:/data/models:ro
       - ned-voice-data:/data
     expose:
       - "8080"
@@ -68,5 +67,4 @@ services:
     ports:
       - "127.0.0.1:8088:8088"
 volumes:
-  laras-models:
   ned-voice-data:
