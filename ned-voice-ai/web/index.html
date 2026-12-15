@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#10131c">
+  <title>NED Voice AI — Prototype</title>
+  <style>
+    :root{color-scheme:dark;--bg:#10131c;--panel:#191f2c;--line:#2a3447;--muted:#9ba8bc;--accent:#8b9cff;--good:#7dd3a7}
+    *{box-sizing:border-box}body{margin:0;background:linear-gradient(160deg,#151d2c,var(--bg) 55%);color:#f4f6fb;font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
+    main{max-width:760px;margin:auto;padding:24px 16px 48px}.top{display:flex;align-items:center;gap:12px;margin-bottom:24px}
+    .logo{width:44px;height:44px;border-radius:14px;background:#273454;display:grid;place-items:center;font-weight:800;color:#cbd3ff}
+    h1{font-size:22px;margin:0}p{margin:4px 0;color:var(--muted)}.pill{display:inline-block;border:1px solid #526448;color:var(--good);border-radius:999px;padding:3px 9px;font-size:12px;margin-top:6px}
+    .card{background:rgba(25,31,44,.94);border:1px solid var(--line);border-radius:18px;padding:18px;margin:14px 0}
+    h2{font-size:16px;margin:0 0 12px}.hint{font-size:13px;color:var(--muted)}
+    input[type=file],textarea{width:100%;margin-top:10px;background:#111724;border:1px solid var(--line);border-radius:12px;color:#f4f6fb;padding:12px}
+    textarea{min-height:150px;resize:vertical;font:inherit}button{width:100%;border:0;border-radius:12px;padding:14px;background:#6678dc;color:white;font-weight:700;font-size:15px;margin-top:14px}
+    button:disabled{opacity:.55}#status{padding:12px;border-radius:12px;background:#111724;color:#f5d59b;margin-top:12px;font-size:13px}
+    .foot{font-size:12px;color:var(--muted);text-align:center;margin-top:22px}audio{width:100%;margin-top:12px}
+  </style>
+</head>
+<body>
+<main>
+  <header class="top">
+    <div class="logo">N</div>
+    <div><h1>NED Voice AI</h1><p>Personal Indonesian voice studio</p><span class="pill">Prototype · Backend belum terhubung</span></div>
+  </header>
+
+  <section class="card">
+    <h2>1. Rekaman suara referensi</h2>
+    <p class="hint">Gunakan rekaman suara milik sendiri atau yang penggunaannya telah diizinkan. Format awal: WAV, MP3, atau M4A.</p>
+    <input id="audioFile" type="file" accept="audio/*">
+    <p id="fileInfo" class="hint">Belum ada file dipilih.</p>
+  </section>
+
+  <section class="card">
+    <h2>2. Teks narasi</h2>
+    <p class="hint">Masukkan naskah Bahasa Indonesia yang ingin dibacakan.</p>
+    <textarea id="script" maxlength="1200" placeholder="Tulis naskah narasi di sini..."></textarea>
+    <p class="hint"><span id="count">0</span>/1200 karakter</p>
+  </section>
+
+  <section class="card">
+    <h2>3. Hasil suara</h2>
+    <p class="hint">Generator belum aktif karena backend model dan hosting gratis belum lolos pengujian. Antarmuka ini tidak akan berpura-pura menghasilkan audio.</p>
+    <button id="generate" disabled>Generator belum tersedia</button>
+    <div id="status" role="status">Status: menunggu integrasi dan pengujian model.</div>
+  </section>
+
+  <p class="foot">NED Voice AI · Android-first · No paid API target · Do not upload private voice samples to this prototype.</p>
+</main>
+<script>
+  const fileInput=document.getElementById('audioFile');
+  const fileInfo=document.getElementById('fileInfo');
+  const script=document.getElementById('script');
+  const count=document.getElementById('count');
+  fileInput.addEventListener('change',()=>{
+    const f=fileInput.files&&fileInput.files[0];
+    fileInfo.textContent=f?f.name+' · '+(f.size/1024/1024).toFixed(2)+' MB · '+(f.type||'audio'):'Belum ada file dipilih.';
+  });
+  script.addEventListener('input',()=>{count.textContent=script.value.length;});
+</script>
+</body>
+</html>
