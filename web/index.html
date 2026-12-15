@@ -11,10 +11,10 @@
 <footer class="foot">NED CLIP AI · Dibangun untuk digunakan dari HP Android</footer></main>
 <script>
 const $=id=>document.getElementById(id);
-const normalizeApiBase=()=>String(localStorage.getItem('nedClipApiBase')||'').replace(/\\/+$/,'');
+const normalizeApiBase=()=>String(localStorage.getItem('nedClipApiBase')||'').replace(/\/+$/,'');
 if($('apiBase')) $('apiBase').value=normalizeApiBase();
 $('saveApi')?.addEventListener('click',()=>{
- const value=$('apiBase').value.trim().replace(/\\/+$/,'');
+ const value=$('apiBase').value.trim().replace(/\/+$/,'');
  if(value&&!value.startsWith('https://')){$('apiSaved').textContent='Alamat API harus diawali https://';return}
  localStorage.setItem('nedClipApiBase',value);$('apiBase').value=value;
  $('apiSaved').textContent='Alamat server tersimpan di perangkat ini.';
