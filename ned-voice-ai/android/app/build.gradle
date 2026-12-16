@@ -6,11 +6,13 @@ android {
     ndkVersion '27.2.12479018'
 
     defaultConfig {
-        applicationId 'ai.ned.voice.test'
+        // Restore the single primary package; do not ship the temporary test package.
+        applicationId 'ai.ned.voice'
         minSdk 26
         targetSdk 35
-        versionCode 3
-        versionName '0.2.0-native-engine-test'
+        versionCode 4
+        versionName '0.3.0-reno11f'
+        // OPPO Reno11 F 5G uses a 64-bit ARM SoC.
         ndk { abiFilters 'arm64-v8a' }
         externalNativeBuild {
             cmake {
