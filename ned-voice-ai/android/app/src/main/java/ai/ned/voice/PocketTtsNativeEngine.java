@@ -11,7 +11,7 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public final class PocketTtsNativeEngine implements VoiceEngine {
     private static final String[] REQUIRED_MODELS = {
-            "mimi_encoder.onnx", "text_conditioner.onnx",
+            "mimi_encoder.onnx", "text_conditioner.onnx", "bos_before_voice.npy",
             "flow_lm_main_int8.onnx", "flow_lm_flow_int8.onnx",
             "mimi_decoder_int8.onnx", "tokenizer.model"
     };
