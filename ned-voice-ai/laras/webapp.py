@@ -13,6 +13,7 @@ from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
+from audio_validation import validate_generated_wav
 from validation import validate_file_id, validate_narration
 
 DATA_DIR = Path(os.getenv("NED_DATA_DIR", "/data"))
@@ -171,8 +172,10 @@ async def generate(payload: dict, _user: str = Depends(require_login)):
         if response.status_code != 200:
             detail = response.text[:500] if response.text else "Engine TTS menolak permintaan."
             raise HTTPException(502, f"Mesin suara gagal ({response.status_code}): {detail}")
-        if not response.content.startswith(b"RIFF") or len(response.content) < 44:
-            raise HTTPException(502, "Mesin suara mengembalikan audio yang tidak valid.")
+        try:
+            audio_info = validate_generated_wav(response.content)
+        except ValueError as exc:
+            raise HTTPException(502, f"Hasil mesin suara ditolak: {exc}") from exc
     except httpx.HTTPError as exc:
         raise HTTPException(502, "Mesin suara belum siap atau koneksi internal terputus.") from exc
 
@@ -182,7 +185,8 @@ async def generate(payload: dict, _user: str = Depends(require_login)):
     return {
         "ok": True,
         "file_id": file_id,
-        "duration": response.headers.get("x-duration"),
+        "duration": response.headers.get("x-duration") or str(audio_info["duration_seconds"]),
+        "audio_info": audio_info,
         "wer": response.headers.get("x-wer"),
         "preview_url": f"/api/audio/{file_id}",
         "download_url": f"/api/audio/{file_id}?download=1",
