@@ -28,10 +28,11 @@ services:
       CACHE_DIR: /data/cache
       LARAS_LANG: id
       LARAS_TOKEN: ${LARAS_TOKEN:?Set LARAS_TOKEN in .env}
-      TAKES: "1"
+      # Prefer quality mode for final narration; preview requests can still ask for one take.
+      TAKES: "3"
       THREADS: "2"
       TEMP: "0.1"
-      EOS: "-4.0"
+      EOS: "-3.0"
       CHUNK: "1"
       CHUNK_TAKES: "1"
       MAX_CONCURRENT: "1"
