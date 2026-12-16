@@ -88,4 +88,4 @@ Generated audio files older than 12 hours are cleaned during later generation re
 
 ## Current verification status
 
-The wrapper source and validation tests are committed. The remote Docker image, Oracle VM, and end-to-end inference still need a real deployment test. Do not treat a successful source CI run as proof that voice generation works on the server.
+The wrapper now validates the returned WAV container, sample rate, channel count, bit depth, duration, non-silence and clipping before exposing a download. Unit tests cover valid audio, silence, wrong format, clipping and truncated data. A separate GitHub Actions real-inference gate pulls the pinned Laras 0.2.1 image, downloads and verifies the upstream model bundle, starts the engine, checks authentication, synthesizes an Indonesian WAV using the upstream CC0 reference, validates the signal, checks the cache, and uploads the WAV plus a report as a short-lived artifact. This is a pipeline smoke test with a public CC0 voice, not proof of similarity to the owner's voice or subjective naturalness. The user's own 10–15 second WAV and listening review are still required before production approval.
