@@ -1,0 +1,160 @@
+name: NED Voice AI — Laras real inference test
+
+on:
+  push:
+    branches:
+      - feature/ned-voice-ai-bootstrap
+    paths:
+      - "ned-voice-ai/laras/**"
+      - ".github/workflows/ned-laras-e2e.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ned-laras-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  laras-real-inference:
+    name: Download model, synthesize WAV, verify audio
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+
+      - name: Install audio validation tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends curl ffmpeg python3
+
+      - name: Download pinned Indonesian model and CC0 smoke-test reference
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/laras-data/models" "$RUNNER_TEMP/laras-data/ref"
+          curl -fsSL https://raw.githubusercontent.com/Urdemonlord/laras-tts/v0.2.1/scripts/unduh-model.sh -o "$RUNNER_TEMP/unduh-model.sh"
+          bash "$RUNNER_TEMP/unduh-model.sh" --dir "$RUNNER_TEMP/laras-data/models" --ref-dir "$RUNNER_TEMP/laras-data/ref"
+          bash "$RUNNER_TEMP/unduh-model.sh" --cek --dir "$RUNNER_TEMP/laras-data/models" --ref-dir "$RUNNER_TEMP/laras-data/ref"
+
+      - name: Start pinned Laras engine image
+        env:
+          LARAS_TOKEN: ${{ secrets.NED_LARAS_E2E_TOKEN }}
+        run: |
+          set -euo pipefail
+          TOKEN="${LARAS_TOKEN:-$(openssl rand -hex 32)}"
+          echo "::add-mask::$TOKEN"
+          docker pull ghcr.io/urdemonlord/laras-tts:0.2.1
+          docker run -d --name ned-laras-e2e \
+            --memory=6g --cpus=2 \
+            -p 127.0.0.1:8080:8080 \
+            -v "$RUNNER_TEMP/laras-data:/data" \
+            -e MODELS_DIR=/data/models \
+            -e REF_WAV=/data/ref/common_voice_id_19961910.mp3 \
+            -e CACHE_DIR=/data/cache \
+            -e LARAS_LANG=id \
+            -e LARAS_TOKEN="$TOKEN" \
+            -e TAKES=3 -e TEMP=0.1 -e EOS=-4.0 \
+            -e THREADS=2 -e CHUNK=1 -e CHUNK_TAKES=1 \
+            -e LOUDNESS=-18 -e PEAK_DB=-1.5 \
+            -e MAX_CONCURRENT=1 -e RATE_LIMIT=6 \
+            -e REQUEST_TIMEOUT=600 \
+            ghcr.io/urdemonlord/laras-tts:0.2.1
+          printf 'LARAS_TOKEN=%s\n' "$TOKEN" >> "$GITHUB_ENV"
+          ready=0
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8080/health -o "$RUNNER_TEMP/laras-health.json"; then
+              ready=1
+              break
+            fi
+            sleep 5
+          done
+          if [ "$ready" -ne 1 ]; then
+            docker logs ned-laras-e2e
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/laras-health.json"
+          python3 - "$RUNNER_TEMP/laras-health.json" <<'PY'
+          import json, sys
+          health = json.load(open(sys.argv[1]))
+          assert health.get("ok") is True, health
+          assert health.get("engine") == "laras", health
+          assert health.get("version") == "0.2.1", health
+          assert health.get("lang") == "id", health
+          PY
+
+      - name: Verify authentication blocks anonymous synthesis
+        run: |
+          code="$(curl -sS -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8080/tts -H 'content-type: application/json' -d '{"text":"Tes tanpa token"}')"
+          test "$code" = "401"
+
+      - name: Generate real Indonesian speech from CC0 reference
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          cat > "$RUNNER_TEMP/request.json" <<'JSON'
+          {"text":"Halo. Ini pengujian suara Bahasa Indonesia. Kami memastikan setiap kata terdengar jelas, alami, dan tidak terputus. Semoga hasilnya nyaman didengar.","takes":3}
+          JSON
+          curl --fail-with-body -sS \
+            -D artifacts/response-headers.txt \
+            -o artifacts/laras-smoke-test.wav \
+            -X POST http://127.0.0.1:8080/tts \
+            -H "Authorization: Bearer $LARAS_TOKEN" \
+            -H 'content-type: application/json' \
+            --data-binary @"$RUNNER_TEMP/request.json"
+          grep -qi '^content-type: audio/wav' artifacts/response-headers.txt
+          ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 artifacts/laras-smoke-test.wav
+
+      - name: Validate WAV format, signal level, and cache behavior
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, math, wave
+          from array import array
+          path = "artifacts/laras-smoke-test.wav"
+          with wave.open(path, "rb") as wav:
+              channels, width, rate, frames = wav.getnchannels(), wav.getsampwidth(), wav.getframerate(), wav.getnframes()
+              raw = wav.readframes(frames)
+          assert (channels, width, rate) == (1, 2, 24000), (channels, width, rate)
+          assert 2400 <= frames <= 24000 * 900, frames
+          samples = array("h"); samples.frombytes(raw)
+          peak = max(abs(x) for x in samples)
+          rms = math.sqrt(sum(x*x for x in samples) / len(samples))
+          assert peak >= 50 and rms >= 10, (peak, rms)
+          assert len(raw) == frames * 2
+          report = {
+            "engine": "Laras 0.2.1",
+            "reference": "Common Voice Indonesian sample, CC0; pipeline smoke test only",
+            "sample_rate_hz": rate, "channels": channels, "bit_depth": width * 8,
+            "duration_seconds": round(frames / rate, 2),
+            "peak_dbfs": round(20 * math.log10(peak / 32767), 2),
+            "rms_dbfs": round(20 * math.log10(rms / 32767), 2),
+            "non_silent": True
+          }
+          json.dump(report, open("artifacts/audio-validation.json", "w"), indent=2)
+          print(json.dumps(report, indent=2))
+          PY
+          curl --fail-with-body -sS -D "$RUNNER_TEMP/cache-headers.txt" -o /dev/null \
+            -X POST http://127.0.0.1:8080/tts \
+            -H "Authorization: Bearer $LARAS_TOKEN" \
+            -H 'content-type: application/json' \
+            --data-binary @"$RUNNER_TEMP/request.json"
+          grep -qi '^x-cache: hit' "$RUNNER_TEMP/cache-headers.txt"
+
+      - name: Show Laras logs on failure
+        if: failure()
+        run: docker logs ned-laras-e2e || true
+
+      - name: Upload generated speech for listening
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ned-laras-audio-smoke-test
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Stop test container
+        if: always()
+        run: docker rm -f ned-laras-e2e || true
