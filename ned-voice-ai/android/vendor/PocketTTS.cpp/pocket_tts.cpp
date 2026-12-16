@@ -159,6 +159,75 @@ struct TensorI64 {
     const int64_t* ptr() const { return data.data(); }
 };
 
+
+// Read the model's NumPy float32 conditioning vector (bos_before_voice.npy).
+// The Indonesian bundle sets insert_bos_before_voice=true and expects a
+// single 1024-wide BOS frame before the Mimi voice prompt.
+static std::vector<float> load_npy_f32(const std::string& path, size_t expected_count) {
+    std::ifstream file(path, std::ios::binary);
+    if (!file) throw std::runtime_error("Missing model conditioning file: " + path);
+    char magic[6]{};
+    file.read(magic, 6);
+    if (!file || std::memcmp(magic, "\\x93NUMPY", 6) != 0)
+        throw std::runtime_error("Invalid NPY magic: " + path);
+    unsigned char version[2]{};
+    file.read(reinterpret_cast<char*>(version), 2);
+    if (!file) throw std::runtime_error("Truncated NPY version: " + path);
+    uint32_t header_len = 0;
+    if (version[0] == 1) {
+        unsigned char len[2]{};
+        file.read(reinterpret_cast<char*>(len), 2);
+        if (!file) throw std::runtime_error("Truncated NPY header length: " + path);
+        header_len = uint32_t(len[0]) | (uint32_t(len[1]) << 8);
+    } else if (version[0] == 2 || version[0] == 3) {
+        unsigned char len[4]{};
+        file.read(reinterpret_cast<char*>(len), 4);
+        if (!file) throw std::runtime_error("Truncated NPY header length: " + path);
+        header_len = uint32_t(len[0]) | (uint32_t(len[1]) << 8)
+                   | (uint32_t(len[2]) << 16) | (uint32_t(len[3]) << 24);
+    } else {
+        throw std::runtime_error("Unsupported NPY version: " + path);
+    }
+    if (header_len == 0 || header_len > 1024 * 1024)
+        throw std::runtime_error("Invalid NPY header size: " + path);
+    std::string header(header_len, '\\0');
+    file.read(header.data(), static_cast<std::streamsize>(header.size()));
+    if (!file) throw std::runtime_error("Truncated NPY header: " + path);
+    if (header.find("'descr': '<f4'") == std::string::npos &&
+        header.find("'descr': '|f4'") == std::string::npos)
+        throw std::runtime_error("BOS NPY must contain little-endian float32: " + path);
+    if (header.find("'fortran_order': True") != std::string::npos)
+        throw std::runtime_error("Fortran-order BOS NPY is unsupported: " + path);
+    const auto shape_pos = header.find("'shape': (");
+    if (shape_pos == std::string::npos)
+        throw std::runtime_error("BOS NPY shape is missing: " + path);
+    const auto shape_end = header.find(')', shape_pos);
+    if (shape_end == std::string::npos)
+        throw std::runtime_error("BOS NPY shape is malformed: " + path);
+    std::string shape_text = header.substr(shape_pos + 10, shape_end - (shape_pos + 10));
+    size_t count = 1;
+    std::stringstream dims(shape_text);
+    std::string dim;
+    while (std::getline(dims, dim, ',')) {
+        dim.erase(std::remove_if(dim.begin(), dim.end(),
+            [](unsigned char c) { return std::isspace(c); }), dim.end());
+        if (dim.empty()) continue;
+        const size_t value = static_cast<size_t>(std::stoull(dim));
+        if (value == 0 || count > expected_count / value)
+            throw std::runtime_error("Invalid BOS NPY dimensions: " + path);
+        count *= value;
+    }
+    if (count != expected_count)
+        throw std::runtime_error("Unexpected BOS vector size in " + path);
+    std::vector<float> values(count);
+    file.read(reinterpret_cast<char*>(values.data()),
+              static_cast<std::streamsize>(values.size() * sizeof(float)));
+    if (!file) throw std::runtime_error("Truncated BOS NPY data: " + path);
+    for (float value : values)
+        if (!std::isfinite(value)) throw std::runtime_error("Non-finite BOS value: " + path);
+    return values;
+}
+
 struct Config {
     std::string models_dir = "models", tokenizer_path = "models/tokenizer.model";
     std::string voices_dir = "voices";
@@ -166,7 +235,7 @@ struct Config {
     float temperature = 0.7f;
     float eos_threshold = -4.0f;
     float noise_clamp = 0.0f;
-    int lsd_steps = 1, num_threads = 0, first_chunk_frames = 1, max_chunk_frames = 15;
+    int lsd_steps = 1, num_threads = 0, first_chunk_frames = 1, max_chunk_frames = 1;
     int eos_extra_frames = -1;  // -1 = auto-calculate from text length
     int sentence_pause_ms = 250;
     int max_text_tokens = 50;
@@ -1397,7 +1466,7 @@ class PocketTTS {
 public:
     static constexpr int SR = 24000;
     
-    explicit PocketTTS(const Config& cfg = {}) : cfg_(cfg) {
+    explicit PocketTTS(const Config& cfg = {}) : cfg_(cfg), bos_(load_npy_f32(cfg.models_dir + "/bos_before_voice.npy", 1024)) {
         rng::seed(uint64_t(std::chrono::high_resolution_clock::now().time_since_epoch().count()));
         tok_ = std::make_unique<Tokenizer>(cfg_.tokenizer_path);
         
@@ -1572,6 +1641,20 @@ public:
         drwav_uninit(&w);
     }
     
+    Tensor prepend_bos(Tensor prompt) const {
+        if (prompt.shape.size() != 3 || prompt.shape[0] != 1 ||
+            prompt.shape[2] != static_cast<int64_t>(bos_.size())) {
+            throw std::runtime_error("Mimi voice embedding shape is incompatible with bos_before_voice.npy");
+        }
+        const int64_t frames = prompt.shape[1];
+        const int64_t hidden = prompt.shape[2];
+        Tensor conditioned({1, frames + 1, hidden});
+        std::copy(bos_.begin(), bos_.end(), conditioned.data.begin());
+        std::copy(prompt.data.begin(), prompt.data.end(),
+                  conditioned.data.begin() + static_cast<std::ptrdiff_t>(bos_.size()));
+        return conditioned;
+    }
+
     // ── Voice Encoding ──────────────────────────────────────────────────────
     
     Tensor encode_voice(const std::string& path) {
@@ -1588,7 +1671,7 @@ public:
                     if (cfg_.verbose) {
                         std::cerr << "  Loaded cached embedding: " << cache_path << "\n";
                     }
-                    return Tensor(std::move(data), std::move(shape));
+                    return prepend_bos(Tensor(std::move(data), std::move(shape)));
                 }
             }
         }
@@ -1629,7 +1712,7 @@ public:
             }
         }
         
-        return r;
+        return prepend_bos(std::move(r));
     }
     
     // ── Public API ──────────────────────────────────────────────────────────
@@ -1664,6 +1747,7 @@ private:
     std::vector<std::pair<float, float>> st_values_;
     float dt_;
     std::unordered_map<std::string, Tensor> vcache_;
+    std::vector<float> bos_;
     
     // ── Voice Resolution ────────────────────────────────────────────────────
     
