@@ -15,6 +15,20 @@ public final class PocketTtsNativeEngine implements VoiceEngine {
             "flow_lm_main_int8.onnx", "flow_lm_flow_int8.onnx",
             "mimi_decoder_int8.onnx", "tokenizer.model"
     };
+
+    /**
+     * Conservative CPU profile for OPPO Reno11 F 5G (Dimensity 7050).
+     * Three intra-op workers provide a modest parallel budget without
+     * occupying all eight CPU cores continuously. CPU is the verified
+     * baseline; no unverified GPU delegate is enabled.
+     */
+    private static final int DEVICE_CPU_THREADS = 3;
+    private static final float MODEL_TEMPERATURE = 0.3f;
+    private static final float MODEL_EOS_THRESHOLD = -6.0f;
+    private static final int MODEL_LSD_STEPS = 1;
+    private static final int SENTENCE_PAUSE_MS = 180;
+    private static final int MAX_TEXT_TOKENS = 50;
+
     private final File appFiles;
     private final File voicesDirectory;
     private NativePocketTts nativeEngine;
@@ -49,9 +63,12 @@ public final class PocketTtsNativeEngine implements VoiceEngine {
         try {
             candidate.create(modelDirectory.getAbsolutePath(), voicesDirectory.getAbsolutePath(),
                     new File(modelDirectory, "tokenizer.model").getAbsolutePath(),
-                    "int8", 0.3f, -6.0f, 1, 2, 180, 50);
+                    "int8", MODEL_TEMPERATURE, MODEL_EOS_THRESHOLD, MODEL_LSD_STEPS,
+                    DEVICE_CPU_THREADS, SENTENCE_PAUSE_MS, MAX_TEXT_TOKENS);
             double warmupSeconds = candidate.warmup();
-            if (!Double.isFinite(warmupSeconds) || warmupSeconds < 0) throw new IOException("Native model warm-up gagal.");
+            if (!Double.isFinite(warmupSeconds) || warmupSeconds < 0) {
+                throw new IOException("Native model warm-up gagal.");
+            }
             nativeEngine = candidate;
         } catch (Throwable error) {
             candidate.close();
@@ -76,8 +93,7 @@ public final class PocketTtsNativeEngine implements VoiceEngine {
         }
 
         cancelled = false;
-        // Model temperature is pinned to 0.3 during load; style is reserved for a future
-        // prosody layer and is not falsely presented as active emotional acting control.
+        // Prosody/emotion controls remain disabled until an acoustic implementation is validated.
         File output = new File(outputDirectory,
                 String.format(Locale.US, "ned_voice_%d_%d.wav", System.currentTimeMillis(), OUTPUT_SEQUENCE.incrementAndGet()));
         try (PcmWavWriter writer = new PcmWavWriter(output)) {
@@ -96,7 +112,6 @@ public final class PocketTtsNativeEngine implements VoiceEngine {
         }
         return output;
     }
-
 
     /** Synthesize SSML as ordered speech segments and exact PCM silence gaps. */
     public File synthesizeSsml(String ssml, File ownVoiceReference, File outputDirectory,
