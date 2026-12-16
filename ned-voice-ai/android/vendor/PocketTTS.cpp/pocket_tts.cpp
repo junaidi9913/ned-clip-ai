@@ -190,7 +190,7 @@ static std::vector<float> load_npy_f32(const std::string& path, size_t expected_
     }
     if (header_len == 0 || header_len > 1024 * 1024)
         throw std::runtime_error("Invalid NPY header size: " + path);
-    std::string header(header_len, '\\0');
+    std::string header(header_len, '\0');
     file.read(header.data(), static_cast<std::streamsize>(header.size()));
     if (!file) throw std::runtime_error("Truncated NPY header: " + path);
     if (header.find("'descr': '<f4'") == std::string::npos &&
