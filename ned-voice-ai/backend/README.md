@@ -1,5 +1,5 @@
 ---
-title: NED Voice AI
+title: NED Voice AI — Chatterbox experiment
 emoji: 🎙️
 colorFrom: indigo
 colorTo: purple
@@ -10,52 +10,47 @@ python_version: 3.11
 pinned: false
 ---
 
-# NED Voice AI — Indonesian voice cloning
+# NED Voice AI — Chatterbox experiment
 
-This is the Gradio backend for NED Voice AI. It uses the Indonesian Chatterbox fine-tune and a user-supplied reference recording.
+This folder contains two distinct server prototypes:
 
-## Deploy to an eligible private CPU Space
+- `app.py` — Gradio UI and Hugging Face Spaces entrypoint.
+- `api.py` — separate authenticated FastAPI REST API for voice profiles and WAV synthesis.
 
-1. Create a Hugging Face account.
-2. Important: Hugging Face documentation currently states that Gradio/Docker Spaces running on CPU Basic require an eligible PRO subscription for individuals (or an organization plan); access may also be possible through a compute grant. A free account without eligible compute cannot use this deployment route. Do not continue if the UI shows a payment requirement. Decide the Space ID only after confirming eligibility.
-3. In GitHub, open repository **Settings → Secrets and variables → Actions** and add:
-   - `HF_TOKEN`: a Hugging Face access token with write access to this Space.
-   - `HF_SPACE`: the Space ID in `username/space-name` format.
-4. Open **Actions → Deploy NED Voice AI to Hugging Face Space → Run workflow**. This creates a private Gradio Space if your account is eligible, then uploads only the backend folder to its root. The token is stored as a GitHub secret and is not committed to source.
-5. Wait for dependency installation and model loading. The first startup downloads multi-gigabyte model weights and can take a long time.
-6. Open the private Space URL on Android while signed in to the authorized Hugging Face account.
+They share audio validation and model-loading assumptions, but the Gradio deployment workflow uploads this folder with `app.py` as its entrypoint. The REST API requires a separate deployment command; see [API_README.md](API_README.md).
 
-If you cannot create a private Space on the free tier, stop here rather than publishing your personal voice-cloning endpoint. Free CPU hardware is not guaranteed to have enough RAM or compute for this model. If it runs out of memory or times out, the app will report a failure. Do not upgrade to paid hardware unless you independently choose to.
+## Model
 
-## GitHub deployment workflow
+- Fine-tune: `grandhigh/Chatterbox-TTS-Indonesian`.
+- Checkpoint: `t3_cfg.safetensors`.
+- The model and base pipeline are downloaded at runtime; weights are not stored in this repository.
+- The model card and checkpoint license must be reviewed before redistribution or commercial use.
 
-The repository includes a manual deployment workflow at `.github/workflows/deploy-ned-voice-ai-space.yml`. It requires both repository secrets above and a Space that already exists. Do not run it before creating a private Space and configuring the secrets.
-
-## Local run (for developers)
+## Local Gradio experiment
 
 Python 3.11 is recommended.
 
 ```bash
 python -m venv .venv
-# Activate the virtual environment, then:
+# Activate the environment first.
 pip install -r requirements.txt
 python app.py
 ```
 
-## Model
+## REST API
 
-- Model: `grandhigh/Chatterbox-TTS-Indonesian`
-- Model license: Apache-2.0 (see model card).
-- Model weights are downloaded at runtime and are not committed to this repository.
-- This app loads `t3_cfg.safetensors` into the Chatterbox T3 module after loading the base pipeline.
+See [API_README.md](API_README.md) for:
+- Bearer-token authentication.
+- WAV voice-profile creation, listing, inspection, and deletion.
+- Text-to-speech WAV generation.
+- Private-network deployment guidance.
 
-## Limitations
+## Deployment and resource limits
 
-- CPU-only inference can be very slow.
-- CPU-only inference can be slow; account eligibility and idle/sleep behavior depend on current Hugging Face policies.
-- This app currently exports WAV only. MP3 export, persistent voice profiles, authentication, and automated cleanup is best-effort and has not yet been verified on the hosted service.
-- No audio is stored in GitHub by this application, but hosting providers may process temporary uploads. Review the host's current privacy and retention terms before uploading personal voice data.
+The Gradio Space workflow is manual and requires configured GitHub Actions secrets. Do not run it until the destination Space is private and account eligibility has been confirmed. CPU-only inference may be very slow or exceed available memory. A successful source check does not prove model loading or speech generation.
 
-## Consent and safety
+Do not enable paid hosting or paid hardware without the owner's explicit decision.
 
-Only use your own voice or a voice for which you have explicit permission. Do not impersonate people or use generated audio to deceive others.
+## Privacy
+
+Never commit voice recordings, generated audio, model weights, API tokens, passwords, or private environment files. Only clone a voice that belongs to you or for which you have explicit permission.
