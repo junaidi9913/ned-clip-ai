@@ -63,6 +63,7 @@
 #include <condition_variable>
 #include <cstdio>
 #include <cstring>
+#include <cstdint>
 #include <deque>
 #include <fstream>
 #include <functional>
@@ -2109,7 +2110,7 @@ private:
         
         // Tier 2: disk cache hit
         if (cfg_.voice_cache && !voice_kv_path_.empty()) {
-            std::string kv_path = cache::get_cache_path(cfg_.voices_dir, voice_kv_path_, "kv");
+            std::string kv_path = cache::get_cache_path(cfg_.voices_dir, voice_kv_path_, "kv_bos");
             std::string resolved = resolve_voice_path(voice_kv_path_);
             StateBufferIO::DiskSnapshot ds;
             if (cache::is_cache_valid(resolved, kv_path) && ds.load_from_disk(kv_path)) {
