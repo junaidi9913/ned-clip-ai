@@ -1,10 +1,63 @@
+# Python
 __pycache__/
 *.py[cod]
-.env
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 .venv/
 venv/
+ENV/
+
+# Environment and credentials
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+secrets/
+credentials/
+
+# Runtime data and generated media
+data/
+outputs/
+voice_profiles/
+uploads/
+.cache/
 .tmp/
 tmp/
-*.mp4
+*.sqlite
+*.sqlite3
+*.db
+*.log
 *.wav
+*.mp3
+*.m4a
+*.flac
+*.ogg
+*.mp4
+*.mov
+*.mkv
 *.srt
+
+# Model weights and runtime binaries
+*.onnx
+*.safetensors
+*.ckpt
+*.pt
+*.pth
+*.tflite
+*.engine
+
+# Android / Gradle generated files
+.gradle/
+**/build/
+local.properties
+*.jks
+*.keystore
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
