@@ -1,28 +1,36 @@
-# NED Clip AI — Personal Edition
+# NED Clip AI & NED Voice AI
 
-NED Clip AI is a single-owner tool intended to be operated from an Android phone through a private web interface.
+This repository contains two related but separate personal projects.
 
-## What works in the current foundation
-- Inspect public YouTube metadata (title, channel, thumbnail) from a link.
-- Upload a separate video file that you own or have permission to edit.
-- Transcribe speech with faster-whisper on the server.
-- Suggest candidate timestamps using transcript-based heuristics.
-- Queue audio extraction/transcription and vertical MP4 rendering in a persistent SQLite-backed worker queue.
-- Monitor progress, request cancellation, recover job state after page reload, and download completed MP4 files.
-- Burn timestamped Whisper transcript segments into the rendered MP4 when analysis is run first.
-- Experiment with a browser-only editor using Whisper/FFmpeg WebAssembly.
+- **NED Clip AI** — video analysis, transcription, clipping, and rendering.
+- **NED Voice AI** — Indonesian voice-reference TTS experiments, a private server path, and an Android offline proof of concept.
 
-## Important limitations
-- A YouTube URL provides public metadata only. It does not provide the video file.
-- Analysis and rendering both use the persistent queue. Results and media remain available until retention cleanup. A completed analysis can be reused for rendering without uploading the source a second time.
-- Subtitle timing follows Whisper segment timestamps, not word-level alignment.
-- Moment suggestions are transcript heuristics. Visual scene understanding, reliable joke detection, and viral prediction are not implemented.
-- Automatic hook/title/description/thumbnail/hashtag generation is not yet a complete pipeline.
-- The browser-only editor is experimental and may exceed Android memory limits.
-- No physical Android end-to-end test or real abrupt-restart test on a mounted persistent volume has been completed.
-- CI passing does not mean the app is deployed or proven on a physical phone.
+Both projects are under active development. A passing source-code or CI check does not prove deployment or successful real-world audio/video generation.
 
-## Run with Docker Compose
+## Start here
+
+| Project | Purpose | Main guide |
+|---|---|---|
+| NED Clip AI | Video clipping and processing | [Root setup and status](#ned-clip-ai) |
+| NED Voice AI | Voice cloning and narration | [NED Voice AI overview](ned-voice-ai/README.md) |
+| NED Voice API | Private REST API prototype | [API guide](ned-voice-ai/backend/API_README.md) |
+| NED Voice server | CPU-first Laras/Pocket TTS deployment | [Laras deployment guide](ned-voice-ai/laras/README.md) |
+| NED Voice Android | Native offline Android prototype | [Android architecture](ned-voice-ai/android/ARCHITECTURE.md) |
+| Documentation | Plans, deployment, architecture | [Docs index](docs/README.md) |
+
+## NED Clip AI
+
+The single-owner video workflow supports:
+- Public YouTube metadata inspection (not downloading YouTube videos).
+- Uploading a separate video file that the owner is authorized to edit.
+- Server-side speech transcription with faster-whisper.
+- Transcript-based candidate timestamp suggestions.
+- Persistent background jobs for analysis and vertical MP4 rendering.
+- Progress monitoring, cancellation, and completed-file download.
+- Experimental browser-based editing with FFmpeg WebAssembly.
+
+### Run with Docker Compose
+
 Requires Docker Engine and the Docker Compose plugin.
 
 ```bash
@@ -31,25 +39,50 @@ docker compose ps
 docker compose logs -f ned-clip-ai
 ```
 
-The service binds to `127.0.0.1:10000` by default, so it is reachable only from the same host. This safe default does not automatically make the app accessible from a separate Android phone. For phone access, use a private VPN or a firewall-restricted private route; do not expose the API directly to the public internet without access protection.
+By default, the service binds to `127.0.0.1:10000`. For access from a separate phone, use a private VPN or a firewall-restricted private route. Do not expose it directly to the public internet without authentication and access controls.
 
-See [Private deployment guide](docs/PRIVATE_DEPLOYMENT.md).
+See [Private deployment](docs/PRIVATE_DEPLOYMENT.md).
 
-## Storage
-Docker Compose creates persistent named volumes:
-- `ned_data`: SQLite job database, uploads, analysis outputs, and rendered MP4 files.
-- `ned_models`: cached Hugging Face models.
+### Persistent storage
 
-Back up both volumes before upgrades or migration. Do not run `docker compose down -v` unless you intentionally want to erase these data and model volumes.
+Docker Compose creates:
+- `ned_data` — database, uploads, analysis outputs, and rendered media.
+- `ned_models` — cached model files.
 
-For a non-Docker Python run, the default database and job files are under `data/`; keep that directory on persistent storage.
+Back up persistent volumes before upgrades. Do not run `docker compose down -v` unless you intentionally want to erase them.
 
-## Resource limits
-- Maximum source upload: 500 MB (the hosting/server ingress may impose a lower limit).
-- Maximum source duration: 10 minutes.
-- Maximum selected clip duration: 180 seconds.
-- Queue capacity defaults to 5 active/pending media jobs.
-- Free hosting does not guarantee always-on service or unlimited CPU, memory, or storage.
+### Known limitations
 
-## Privacy and rights
-This is designed for one owner, not as a public multi-user service. The GitHub repository is currently **public**, so its source code is visible; change repository visibility in GitHub settings if private source code is required. Keep the running API on localhost or a trusted private network/VPN. Only process video and audio you own or are authorized to edit and reuse; permission for a video does not automatically cover third-party music or footage inside it.
+- A YouTube URL provides public metadata only; it does not provide the video file.
+- Subtitle timing follows Whisper segments, not word-level alignment.
+- Moment suggestions use transcript heuristics; visual scene understanding and reliable viral prediction are not implemented.
+- The browser-only editor is experimental and may exceed Android memory limits.
+- No physical Android end-to-end test or abrupt-restart test on a mounted persistent volume has been completed.
+
+## Repository layout
+
+```text
+.
+├── app.py, clip_ai.py, job_*.py, youtube_utils.py
+├── web/                         # Browser UI and local editor
+├── tests/                       # NED Clip AI tests
+├── docs/                        # NED Clip AI documentation
+├── ned-voice-ai/
+│   ├── android/                  # Native Android offline prototype
+│   ├── backend/                  # Gradio experiment and REST API prototype
+│   ├── laras/                    # CPU-first private server wrapper
+│   └── docs/                     # Voice project architecture
+└── .github/workflows/            # CI and manual deployment workflows
+```
+
+## Security and privacy
+
+- The repository source is public; do not commit secrets, access tokens, private recordings, generated media, databases, or model weights.
+- Keep personal endpoints on localhost or a private network/VPN.
+- Only process media you own or are authorized to use.
+- Permission to edit a video does not automatically grant rights to third-party music or footage inside it.
+- See the ignore rules in `.gitignore` and `.dockerignore`; these are safeguards, not a substitute for reviewing staged files before committing.
+
+## Project documentation
+
+See [docs/README.md](docs/README.md) for the document index and [ned-voice-ai/README.md](ned-voice-ai/README.md) for voice-engine status.
