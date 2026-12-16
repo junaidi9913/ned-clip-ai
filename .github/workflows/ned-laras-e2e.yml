@@ -55,7 +55,7 @@ jobs:
             -e CACHE_DIR=/data/cache \
             -e LARAS_LANG=id \
             -e LARAS_TOKEN="$TOKEN" \
-            -e TAKES=3 -e TEMP=0.1 -e EOS=-4.0 \
+            -e TAKES=3 -e TEMP=0.1 -e EOS=-3.0 \
             -e THREADS=2 -e CHUNK=1 -e CHUNK_TAKES=1 \
             -e LOUDNESS=-18 -e PEAK_DB=-1.5 \
             -e MAX_CONCURRENT=1 -e RATE_LIMIT=6 \
