@@ -147,7 +147,7 @@ async def generate(payload: dict, _user: str = Depends(require_login)):
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     try:
-        takes = int(payload.get("takes", 1))
+        takes = int(payload.get("takes", 3))
     except (ValueError, TypeError) as exc:
         raise HTTPException(400, "Pilihan kualitas tidak valid.") from exc
     if takes not in (1, 3):
