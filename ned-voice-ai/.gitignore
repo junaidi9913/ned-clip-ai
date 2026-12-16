@@ -1,17 +1,37 @@
-# Never commit voice samples, model weights, generated audio, or local caches.
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+!.env.*.example
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.gradio/
+.cache/
+
+# Private voice recordings and generated audio
 *.wav
 *.mp3
 *.m4a
 *.flac
+*.ogg
+outputs/
+voice_profiles/
+data/
+uploads/
+
+# Downloaded model weights and runtime artifacts
 *.safetensors
 *.ckpt
 *.pt
 *.pth
-.env
-.venv/
-__pycache__/
-*.py[cod]
-.gradio/
-.cache/
-outputs/
-voice_profiles/
+*.onnx
+*.tflite
+*.engine
+
+# Android / Gradle generated files
+.gradle/
+**/build/
+local.properties
