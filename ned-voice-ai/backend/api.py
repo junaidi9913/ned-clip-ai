@@ -144,6 +144,24 @@ async def create_voice(
     }
 
 
+@app.get("/v1/voices")
+def list_voices(authorization: Optional[str] = Header(default=None)):
+    _require_auth(authorization)
+    VOICE_DIR.mkdir(parents=True, exist_ok=True)
+    voices = []
+    for path in sorted(VOICE_DIR.glob("*.wav")):
+        voice_id = path.stem
+        if VOICE_ID_RE.fullmatch(voice_id) and path.is_file():
+            info = sf.info(path)
+            voices.append({
+                "voice_id": voice_id,
+                "sample_rate": info.samplerate,
+                "duration_seconds": round(info.duration, 2),
+                "status": "ready",
+            })
+    return {"voices": voices}
+
+
 @app.get("/v1/voices/{voice_id}")
 def get_voice(voice_id: str, authorization: Optional[str] = Header(default=None)):
     _require_auth(authorization)
