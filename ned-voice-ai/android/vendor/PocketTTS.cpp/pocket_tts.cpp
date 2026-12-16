@@ -168,7 +168,7 @@ static std::vector<float> load_npy_f32(const std::string& path, size_t expected_
     if (!file) throw std::runtime_error("Missing model conditioning file: " + path);
     char magic[6]{};
     file.read(magic, 6);
-    if (!file || std::memcmp(magic, "\\x93NUMPY", 6) != 0)
+    if (!file || std::memcmp(magic, "\x93NUMPY", 6) != 0)
         throw std::runtime_error("Invalid NPY magic: " + path);
     unsigned char version[2]{};
     file.read(reinterpret_cast<char*>(version), 2);
