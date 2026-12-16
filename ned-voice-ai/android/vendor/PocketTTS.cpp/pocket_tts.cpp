@@ -2129,7 +2129,7 @@ private:
         voice_kv_hash_ = vh;
         
         if (cfg_.voice_cache && !voice_kv_path_.empty()) {
-            std::string kv_path = cache::get_cache_path(cfg_.voices_dir, voice_kv_path_, "kv");
+            std::string kv_path = cache::get_cache_path(cfg_.voices_dir, voice_kv_path_, "kv_bos");
             auto ds = main_runner_->snapshot_to_disk(*voice_kv_snap_);
             if (ds.save_to_disk(kv_path)) {
                 if (cfg_.verbose) std::cerr << "  Saved KV cache: " << kv_path << "\n";
