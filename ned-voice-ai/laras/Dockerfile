@@ -6,6 +6,6 @@ RUN apt-get update \
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY webapp.py validation.py index.html ./
+COPY webapp.py validation.py audio_validation.py index.html ./
 EXPOSE 8088
 CMD ["uvicorn", "webapp:app", "--host", "0.0.0.0", "--port", "8088", "--workers", "1"]
